@@ -17,7 +17,10 @@ public sealed class JsonWebSocket : IAsyncDisposable
 		socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
 	}
 
-	public Task ConnectAsync(Uri uri, CancellationToken cancellationToken) => socket.ConnectAsync(uri, cancellationToken);
+	public Task ConnectAsync(Uri uri, CancellationToken cancellationToken)
+	{
+		return socket.ConnectAsync(uri, cancellationToken);
+	}
 
 	public async ValueTask SendAsync<T>(T payload, CancellationToken cancellationToken)
 	{
@@ -27,7 +30,7 @@ public sealed class JsonWebSocket : IAsyncDisposable
 
 	public async ValueTask<JsonDocument> ReceiveAsync(CancellationToken cancellationToken)
 	{
-		using var message = new MemoryStream();
+		using MemoryStream message = new();
 		var buffer = new byte[16384];
 		ValueWebSocketReceiveResult result;
 		do
@@ -54,7 +57,7 @@ public sealed class JsonWebSocket : IAsyncDisposable
 		{
 			if (socket.State == WebSocketState.Open)
 			{
-				using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+				using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(2));
 				await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "shutdown", timeout.Token);
 			}
 		}

@@ -50,7 +50,7 @@ internal sealed class RenewableProviderRequestLease : IProviderRequestLease
 		{
 			renewal.Dispose();
 			lost.Dispose();
-			using var cleanup = new CancellationTokenSource(options.CleanupTimeout, clock);
+			using CancellationTokenSource cleanup = new(options.CleanupTimeout, clock);
 			try
 			{
 				await store.ReleaseAsync(partition, leaseId, cleanup.Token);
@@ -69,7 +69,7 @@ internal sealed class RenewableProviderRequestLease : IProviderRequestLease
 			while (!renewal.IsCancellationRequested)
 			{
 				await Task.Delay(options.LeaseDuration / 3, clock, renewal.Token);
-				using var deadline = new CancellationTokenSource(options.LeaseDuration / 3, clock);
+				using CancellationTokenSource deadline = new(options.LeaseDuration / 3, clock);
 				using var attempt = CancellationTokenSource.CreateLinkedTokenSource(renewal.Token, deadline.Token);
 				await store.RenewAsync(partition, leaseId, options.LeaseDuration, attempt.Token);
 			}

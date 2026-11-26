@@ -5,14 +5,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Extensions.Jobs;
 
 public sealed class EfJobStore<TContext, TJob>(TContext context, IJobCodec<TJob> codec,
-	IJobPersistenceEvents<TJob> events, TimeProvider clock) : IJobPersistence<TJob>
+	IJobPersistenceEvents<TJob> events, TimeProvider clock, IOutboxAdmission? outboxAdmission = null) : IJobPersistence<TJob>
 	where TContext : DbContext where TJob : class
 {
 	public static ValueTask LockJobAsync(DbContext context, Guid id, CancellationToken token)
 	{
 		return context.LockAsync(DatabaseLockKeys.Create("job-state", id.ToString("N")), token);
 	}
-
 
 	public async ValueTask<TJob?> FindAsync(Guid jobId, string scopeKey, CancellationToken token)
 	{
@@ -51,13 +50,13 @@ public sealed class EfJobStore<TContext, TJob>(TContext context, IJobCodec<TJob>
 		foreach (var message in outbox)
 		{
 			await MessageTransactions.StageAsync(context, message.Topic, message.MessageId, message.PartitionKey,
-				message.Payload, message.NextAttemptAt, token);
+				message.Payload, message.NextAttemptAt, token, outboxAdmission);
 		}
 
 		await events.StageFinishedAsync(context, job, clock.GetUtcNow(), token);
 		try
 		{
-			await context.SaveChangesAsync(token);
+			_ = await context.SaveChangesAsync(token);
 		}
 		catch (DbUpdateConcurrencyException)
 		{
@@ -120,13 +119,13 @@ public sealed class EfJobStore<TContext, TJob>(TContext context, IJobCodec<TJob>
 				return MessageAcceptance.ConflictingDuplicate;
 			}
 
-			await context.SaveChangesAsync(token);
+			_ = await context.SaveChangesAsync(token);
 			return MessageAcceptance.Duplicate;
 		}
 
-		context.Set<JobRow>().Add(ToRow(job));
+		_ = context.Set<JobRow>().Add(ToRow(job));
 		await events.StageAttemptAsync(context, job, job, receipt.ProcessedAt, token);
-		await context.SaveChangesAsync(token);
+		_ = await context.SaveChangesAsync(token);
 		return result;
 	}
 
@@ -136,8 +135,8 @@ public sealed class EfJobStore<TContext, TJob>(TContext context, IJobCodec<TJob>
 		var jobs = context.Set<JobRow>();
 		var candidates = await jobs.AsNoTracking().Where(row => options.OwnerModules.Contains(row.OwnerModule) &&
 			(options.IncludedKinds.Length == 0 || options.IncludedKinds.Contains(row.Kind)) && !options.ExcludedKinds.Contains(row.Kind) &&
-			((row.Status == (int)JobStatus.Pending || row.Status == (int)JobStatus.RetryScheduled) && row.NextAttemptAt <= now ||
-				row.Status == (int)JobStatus.Running && row.LeaseUntil <= now))
+			(((row.Status == (int)JobStatus.Pending || row.Status == (int)JobStatus.RetryScheduled) && row.NextAttemptAt <= now) ||
+				(row.Status == (int)JobStatus.Running && row.LeaseUntil <= now)))
 			.OrderBy(row => row.NextAttemptAt).ThenBy(row => row.Id).Take(32).ToListAsync(token);
 		foreach (var candidate in candidates)
 		{
@@ -177,7 +176,7 @@ public sealed class EfJobStore<TContext, TJob>(TContext context, IJobCodec<TJob>
 			await events.StageAttemptAsync(context, previous, snapshot, now, token);
 			Update(row, snapshot);
 			await events.StageFinishedAsync(context, snapshot, now, token);
-			await context.SaveChangesAsync(token);
+			_ = await context.SaveChangesAsync(token);
 			await transaction.CommitAsync(token);
 			context.ChangeTracker.Clear();
 			if (job.Details.Status == JobStatus.Running)
@@ -198,5 +197,4 @@ public sealed class EfJobStore<TContext, TJob>(TContext context, IJobCodec<TJob>
 	{
 		JobRows.Update(row, codec.Describe(job), codec.Encode(job));
 	}
-
 }

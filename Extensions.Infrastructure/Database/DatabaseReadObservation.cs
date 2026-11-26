@@ -38,5 +38,8 @@ public sealed record DatabaseReadObservation
 	public DateTimeOffset ExpiresAt { get; init; }
 
 	/// <inheritdoc />
-	public override string ToString() => nameof(DatabaseReadObservation);
+	public override string ToString()
+	{
+		return nameof(DatabaseReadObservation);
+	}
 }

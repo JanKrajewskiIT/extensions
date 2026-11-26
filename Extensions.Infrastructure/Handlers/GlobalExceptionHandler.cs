@@ -8,6 +8,8 @@ namespace Extensions.Infrastructure.Handlers;
 
 internal sealed class GlobalExceptionHandler(IHttpExceptionMapper mapper, ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
-	public ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken) =>
-		exception is ValidationException ? ValueTask.FromResult(false) : HttpExceptionResponses.TryHandleAsync(context, exception, mapper, logger);
+	public ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
+	{
+		return exception is ValidationException ? ValueTask.FromResult(false) : HttpExceptionResponses.TryHandleAsync(context, exception, mapper, logger);
+	}
 }

@@ -32,7 +32,7 @@ public sealed class OutboxRelay<TContext, TMessage>(IServiceScopeFactory scopes,
 			}
 			catch (Exception exception)
 			{
-				logger.LogError("Outbox relay iteration failed for {Context} ({FailureType})", typeof(TContext).Name, exception.GetType().Name);
+				MessagingLog.OutboxIterationFailed(logger, typeof(TContext).Name, KafkaFailureDiagnostics.Describe(exception));
 				delay = options.Value.RetryDelay;
 			}
 		}
@@ -71,23 +71,24 @@ public sealed class OutboxRelay<TContext, TMessage>(IServiceScopeFactory scopes,
 		try
 		{
 			await publisher.PublishAsync(candidate.Topic, codec.Decode(candidate.Payload), cancellationToken);
-			await context.Set<OutboxRow>().Where(row => row.Id == candidate.Id && row.LeaseId == lease)
+			_ = await context.Set<OutboxRow>().Where(row => row.Id == candidate.Id && row.LeaseId == lease)
 				.ExecuteUpdateAsync(update => update.SetProperty(row => row.PublishedAt, clock.GetUtcNow())
 					.SetProperty(row => row.LeaseUntil, (DateTimeOffset?)null)
 					.SetProperty(row => row.LeaseId, (Guid?)null).SetProperty(row => row.Version, row => row.Version + 1), cancellationToken);
 		}
 		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 		{
+			await ReleaseCancelledLeaseAsync(context, candidate.Id, lease, candidate.Attempts);
 			throw;
 		}
 		catch (Exception exception)
 		{
-			logger.LogWarning("Publication failed for outbox record {MessageId} ({FailureType})", candidate.Id, exception.GetType().Name);
+			MessagingLog.OutboxPublicationFailed(logger, candidate.Id, KafkaFailureDiagnostics.Describe(exception));
 			var exhausted = candidate.Attempts + 1 >= options.Value.MaximumAttempts;
-			await context.Set<OutboxRow>().Where(row => row.Id == candidate.Id && row.LeaseId == lease)
+			_ = await context.Set<OutboxRow>().Where(row => row.Id == candidate.Id && row.LeaseId == lease)
 				.ExecuteUpdateAsync(update => update
 					.SetProperty(row => row.NextAttemptAt, clock.GetUtcNow() + options.Value.RetryDelay)
-					.SetProperty(row => row.QuarantinedAt, exhausted ? clock.GetUtcNow() : (DateTimeOffset?)null)
+					.SetProperty(row => row.QuarantinedAt, exhausted ? clock.GetUtcNow() : null)
 					.SetProperty(row => row.FailureCode, "messaging.publication_failed")
 					.SetProperty(row => row.LeaseUntil, (DateTimeOffset?)null)
 					.SetProperty(row => row.LeaseId, (Guid?)null)
@@ -95,5 +96,22 @@ public sealed class OutboxRelay<TContext, TMessage>(IServiceScopeFactory scopes,
 		}
 
 		return true;
+	}
+
+	private async Task ReleaseCancelledLeaseAsync(TContext context, Guid messageId, Guid lease, int previousAttempts)
+	{
+		using CancellationTokenSource cleanupTimeout = new(TimeSpan.FromSeconds(10));
+		try
+		{
+			_ = await context.Set<OutboxRow>().Where(row => row.Id == messageId && row.LeaseId == lease)
+				.ExecuteUpdateAsync(update => update.SetProperty(row => row.Attempts, previousAttempts)
+					.SetProperty(row => row.LeaseUntil, (DateTimeOffset?)null)
+					.SetProperty(row => row.LeaseId, (Guid?)null)
+					.SetProperty(row => row.Version, row => row.Version + 1), cleanupTimeout.Token);
+		}
+		catch (Exception exception)
+		{
+			MessagingLog.CancelledOutboxLeaseCleanupFailed(logger, messageId, KafkaFailureDiagnostics.Describe(exception));
+		}
 	}
 }

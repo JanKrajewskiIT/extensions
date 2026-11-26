@@ -18,8 +18,8 @@ public static class WorkExecutor
 		using var parentCancellation = CancellationTokenSource.CreateLinkedTokenSource(token, inherited?.Token ?? CancellationToken.None);
 		var reservation = await admission.ReserveAsync(request, parentCancellation.Token);
 		var executionBudget = inherited is null ? reservation.Budget : new CombinedBudget(reservation.Budget, inherited);
-		using var budget = new ExecutionBudgetScope(executionBudget);
-		using var fence = new OperationWriteScope(new CancellationWriteFence("shared-work-budget", reservation.Budget.Token));
+		using ExecutionBudgetScope budget = new(executionBudget);
+		using OperationWriteScope fence = new(new CancellationWriteFence("shared-work-budget", reservation.Budget.Token));
 		var outcome = WorkOutcome.Failed;
 		Task<T>? pending = null;
 		try
@@ -66,11 +66,11 @@ public static class WorkExecutor
 		try
 		{
 			await pending;
-			logger.LogWarning("Work {ReservationId} completed after invalidation; its result has no execution authority", reservation.Id);
+			JobsLog.WorkCompletedAfterInvalidation(logger, reservation.Id);
 		}
 		catch (Exception failure)
 		{
-			logger.LogWarning("Late work {ReservationId} failed ({FailureType}); its reservation remains charged until settlement", reservation.Id, failure.GetType().Name);
+			JobsLog.LateWorkFailed(logger, reservation.Id, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 		}
 
 		await reservation.CompleteAsync(outcome);

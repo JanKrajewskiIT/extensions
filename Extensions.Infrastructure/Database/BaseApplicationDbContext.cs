@@ -14,7 +14,6 @@ namespace Extensions.Infrastructure.Database;
 public abstract class BaseApplicationDbContext : DbContext
 {
 	private readonly ICurrentUserService? _currentUserService;
-	private readonly DatabaseWritePipeline writePipeline = new();
 
 	/// <summary>
 	/// Trusted query owner; a delegated reader may override it independently of the audit actor.
@@ -36,7 +35,10 @@ public abstract class BaseApplicationDbContext : DbContext
 	}
 
 	/// <summary>Supplies owner admissions, transactional observations and local critical audit.</summary>
-	protected virtual DatabaseSavePlan CreateSavePlan() => DatabaseSavePlan.Empty;
+	protected virtual DatabaseSavePlan CreateSavePlan()
+	{
+		return DatabaseSavePlan.Empty;
+	}
 
 	/// <inheritdoc />
 	public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -46,9 +48,11 @@ public abstract class BaseApplicationDbContext : DbContext
 	}
 
 	/// <inheritdoc />
-	public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default) =>
-		writePipeline.SaveAsync(this, CreateSavePlan(), PersistAsync,
+	public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+	{
+		return DatabaseWritePipeline.SaveAsync(this, CreateSavePlan(), PersistAsync,
 			acceptAllChangesOnSuccess, cancellationToken);
+	}
 
 	/// <inheritdoc />
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -58,7 +62,7 @@ public abstract class BaseApplicationDbContext : DbContext
 		if (_currentUserService is not null)
 		{
 			ApplyUserScopingFilters(modelBuilder);
-			modelBuilder.ApplyConfigurationsFromAssembly(GetType().Assembly);
+			_ = modelBuilder.ApplyConfigurationsFromAssembly(GetType().Assembly);
 		}
 
 		ConfigureModel(modelBuilder);
@@ -72,8 +76,10 @@ public abstract class BaseApplicationDbContext : DbContext
 	{
 	}
 
-	private Task<int> PersistAsync(bool acceptAllChangesOnSuccess, CancellationToken token) =>
-		base.SaveChangesAsync(acceptAllChangesOnSuccess, token);
+	private Task<int> PersistAsync(bool acceptAllChangesOnSuccess, CancellationToken token)
+	{
+		return base.SaveChangesAsync(acceptAllChangesOnSuccess, token);
+	}
 
 	private void ApplyUserScopingFilters(ModelBuilder modelBuilder)
 	{

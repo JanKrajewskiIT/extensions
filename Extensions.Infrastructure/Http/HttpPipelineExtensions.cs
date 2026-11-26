@@ -15,9 +15,9 @@ public static class HttpPipelineExtensions
 		ArgumentNullException.ThrowIfNull(services);
 		services.TryAddSingleton<TimeProvider>(TimeProvider.System);
 		services.TryAddSingleton<IHttpExceptionMapper, DefaultHttpExceptionMapper>();
-		services.AddProblemDetails();
-		services.AddExceptionHandler<ValidationExceptionHandler>();
-		services.AddExceptionHandler<GlobalExceptionHandler>();
+		_ = services.AddProblemDetails();
+		_ = services.AddExceptionHandler<ValidationExceptionHandler>();
+		_ = services.AddExceptionHandler<GlobalExceptionHandler>();
 		return services;
 	}
 
@@ -25,21 +25,21 @@ public static class HttpPipelineExtensions
 	public static IServiceCollection AddHttpPipeline<TMapper>(this IServiceCollection services,
 		Action<HttpPipelineOptions>? configure = null) where TMapper : class, IHttpExceptionMapper
 	{
-		services.AddHttpProblemResponses();
-		services.Replace(ServiceDescriptor.Singleton<IHttpExceptionMapper, TMapper>());
+		_ = services.AddHttpProblemResponses();
+		_ = services.Replace(ServiceDescriptor.Singleton<IHttpExceptionMapper, TMapper>());
 		var options = services.AddOptions<HttpPipelineOptions>();
 		if (configure is not null)
 		{
-			options.Configure(configure);
+			_ = options.Configure(configure);
 		}
 
-		options.Validate(value => value.DefaultRequestDuration > TimeSpan.Zero && value.DefaultRequestDuration <= RequestBudgetLimit.MaximumDuration,
+		_ = options.Validate(value => value.DefaultRequestDuration > TimeSpan.Zero && value.DefaultRequestDuration <= RequestBudgetLimit.MaximumDuration,
 			"The default HTTP deadline must be positive and no longer than one day.")
 			.Validate(value => !string.IsNullOrWhiteSpace(value.DeadlineCode) &&
 				value.DeadlineCode == HttpProblemResponses.SafeCode(value.DeadlineCode, string.Empty),
 				"The HTTP deadline requires a bounded machine code.")
 			.ValidateOnStart();
-		services.TryAddSingleton<IRequestBudgetScopeFactory>(new EmptyRequestBudgetScope());
+		services.TryAddSingleton<IRequestBudgetScopeFactory, EmptyRequestBudgetScope>();
 		return services;
 	}
 
@@ -55,14 +55,11 @@ public static class HttpPipelineExtensions
 	{
 		ArgumentNullException.ThrowIfNull(app);
 		ArgumentException.ThrowIfNullOrWhiteSpace(contentSecurityPolicy);
-		if (!path.HasValue || contentSecurityPolicy.Any(value => value is '\r' or '\n'))
+		return !path.HasValue || contentSecurityPolicy.Any(value => value is '\r' or '\n')
+			? throw new ArgumentException("A console path and a single-line CSP are required.", nameof(path))
+			: app.Use(async (context, next) =>
 		{
-			throw new ArgumentException("A console path and a single-line CSP are required.", nameof(path));
-		}
-
-		return app.Use(async (context, next) =>
-		{
-			if (context.Request.Path.StartsWithSegments(path))
+			if (context.Request.Path.StartsWithSegments(path, StringComparison.OrdinalIgnoreCase))
 			{
 				context.Response.OnStarting(() =>
 				{
@@ -80,7 +77,10 @@ public static class HttpPipelineExtensions
 
 	private sealed class EmptyRequestBudgetScope : IRequestBudgetScopeFactory, IDisposable
 	{
-		public IDisposable Begin(HttpContext context, CancellationToken cancellationToken) => this;
+		public IDisposable Begin(HttpContext context, CancellationToken cancellationToken)
+		{
+			return this;
+		}
 
 		public void Dispose()
 		{

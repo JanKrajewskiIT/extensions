@@ -9,11 +9,8 @@ public sealed class RecurringJobMaterializer<TSchedule, TLease, TInput, TJob>(
 	{
 		var input = await prepare(schedule, lease, token);
 		token.ThrowIfCancellationRequested();
-		if (clock.GetUtcNow() >= lease.PreparationDeadline)
-		{
-			throw new TimeoutException("The recurring occurrence exhausted its preparation and execution window.");
-		}
-
-		return create(schedule, lease, input, clock.GetUtcNow());
+		return clock.GetUtcNow() >= lease.PreparationDeadline
+			? throw new TimeoutException("The recurring occurrence exhausted its preparation and execution window.")
+			: create(schedule, lease, input, clock.GetUtcNow());
 	}
 }

@@ -27,7 +27,7 @@ public class RecurringJobScheduler<TSchedule, TLease, TJob>(ScopedJobOperation<I
 			}
 			catch (Exception failure)
 			{
-				logger.LogError("Recurring job scheduler pass failed ({FailureType})", failure.GetType().Name);
+				JobsLog.RecurringSchedulerPassFailed(logger, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 			}
 
 			if (!await BackgroundServiceDelay.WaitAsync(PollInterval, clock, stoppingToken))
@@ -44,7 +44,7 @@ public class RecurringJobScheduler<TSchedule, TLease, TJob>(ScopedJobOperation<I
 		var definitions = await operations.RunAsync((runtime, _) => ValueTask.FromResult(page.Items.Select(value =>
 			(Definition: value, Details: runtime.Describe(value))).OrderByDescending(value => value.Details.Priority)
 				.ThenBy(value => value.Details.RequestedBy, StringComparer.Ordinal).ThenBy(value => value.Details.Id, StringComparer.Ordinal).ToArray()), token);
-		foreach (var (definition, details) in definitions)
+		foreach ((var definition, var details) in definitions)
 		{
 			try
 			{
@@ -63,7 +63,7 @@ public class RecurringJobScheduler<TSchedule, TLease, TJob>(ScopedJobOperation<I
 			}
 			catch (Exception failure)
 			{
-				logger.LogWarning("Recurring schedule occurrence failed ({FailureType}); other schedules will continue", failure.GetType().Name);
+				JobsLog.RecurringOccurrenceFailed(logger, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 			}
 		}
 	}
@@ -79,7 +79,7 @@ public class RecurringJobScheduler<TSchedule, TLease, TJob>(ScopedJobOperation<I
 		var committed = false;
 		try
 		{
-			await using var preparation = new RecurringOccurrencePreparation(
+			await using RecurringOccurrencePreparation preparation = new(
 				operation => operations.RunAsync((runtime, renewal) => runtime.RenewAsync(lease, renewal), operation), clock, lease, token);
 			try
 			{
@@ -114,14 +114,14 @@ public class RecurringJobScheduler<TSchedule, TLease, TJob>(ScopedJobOperation<I
 		{
 			if (!committed)
 			{
-				using var timeout = new CancellationTokenSource(ReleaseTimeout, clock);
+				using CancellationTokenSource timeout = new(ReleaseTimeout, clock);
 				try
 				{
 					await operations.RunAsync((runtime, operation) => runtime.ReleaseAsync(lease, operation), timeout.Token);
 				}
 				catch (Exception failure)
 				{
-					logger.LogWarning("Recurring preparation lease cleanup failed ({FailureType}); expiry will release ownership", failure.GetType().Name);
+					JobsLog.RecurringPreparationCleanupFailed(logger, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 				}
 			}
 		}

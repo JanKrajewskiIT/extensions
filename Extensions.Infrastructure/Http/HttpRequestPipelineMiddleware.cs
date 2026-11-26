@@ -9,11 +9,11 @@ internal sealed class HttpRequestPipelineMiddleware(RequestDelegate next, IOptio
 {
 	public async Task InvokeAsync(HttpContext context, IRequestBudgetScopeFactory scopes)
 	{
-		HttpCorrelation.GetOrCreate(context);
+		_ = HttpCorrelation.GetOrCreate(context);
 		var settings = options.Value;
 		var caller = context.RequestAborted;
 		var duration = context.GetEndpoint()?.Metadata.GetMetadata<RequestBudgetLimit>()?.Duration ?? settings.DefaultRequestDuration;
-		using var timeout = new CancellationTokenSource(duration, clock);
+		using CancellationTokenSource timeout = new(duration, clock);
 		using var request = CancellationTokenSource.CreateLinkedTokenSource(caller, timeout.Token);
 		context.RequestAborted = request.Token;
 		try

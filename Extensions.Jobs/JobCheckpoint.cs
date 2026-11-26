@@ -7,6 +7,6 @@ public record JobCheckpoint<TArtifact>(TArtifact State, string Cursor, DateTimeO
 	public void Validate()
 	{
 		ArgumentNullException.ThrowIfNull(State);
-		DomainGuard.Required(Cursor, nameof(Cursor));
+		_ = DomainGuard.Required(Cursor, nameof(Cursor));
 	}
 }

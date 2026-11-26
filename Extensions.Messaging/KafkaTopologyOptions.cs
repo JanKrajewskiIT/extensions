@@ -10,7 +10,10 @@ public sealed class KafkaTopologyOptions
 	public TimeSpan Retention { get; set; }
 	public long RetentionBytesPerPartition { get; set; }
 	public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(15);
-	public bool IsValid() => !Enabled || Partitions is > 0 and <= 4096 && ReplicationFactor > 0 &&
+	public bool IsValid()
+	{
+		return !Enabled || (Partitions is > 0 and <= 4096 && ReplicationFactor > 0 &&
 		MinimumInSyncReplicas > 0 && MinimumInSyncReplicas <= ReplicationFactor && Retention > TimeSpan.Zero &&
-		RetentionBytesPerPartition > 0 && RequestTimeout > TimeSpan.Zero && RequestTimeout <= TimeSpan.FromMinutes(2);
+		RetentionBytesPerPartition > 0 && RequestTimeout > TimeSpan.Zero && RequestTimeout <= TimeSpan.FromMinutes(2));
+	}
 }

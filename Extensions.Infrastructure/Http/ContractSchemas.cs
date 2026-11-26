@@ -15,8 +15,8 @@ public static class ContractSchemas
 		ArgumentNullException.ThrowIfNull(type);
 		ArgumentNullException.ThrowIfNull(options);
 		exporterOptions ??= JsonSchemaExporterOptions.Default;
-		var resolver = new SchemaResolver(options.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver(), options);
-		var schemaOptions = new JsonSerializerOptions(options) { TypeInfoResolver = resolver };
+		SchemaResolver resolver = new(options.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver(), options);
+		JsonSerializerOptions schemaOptions = new(options) { TypeInfoResolver = resolver };
 		schemaOptions.MakeReadOnly();
 		return schemaOptions.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions
 		{
@@ -100,8 +100,10 @@ public static class ContractSchemas
 			return schema;
 		}
 
-		private static bool HasUnrepresentableDefault(JsonPropertyInfo property) =>
-			property.AssociatedParameter is { HasDefaultValue: true, DefaultValue: null } &&
+		private static bool HasUnrepresentableDefault(JsonPropertyInfo property)
+		{
+			return property.AssociatedParameter is { HasDefaultValue: true, DefaultValue: null } &&
 			property.PropertyType.IsValueType && Nullable.GetUnderlyingType(property.PropertyType) is null;
+		}
 	}
 }

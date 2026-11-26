@@ -20,7 +20,7 @@ public sealed class KafkaTopologyService(KafkaTopicCatalog catalog, IOptions<Kaf
 		}
 
 		var connection = kafkaOptions.Value;
-		var adminConfiguration = new AdminClientConfig
+		AdminClientConfig adminConfiguration = new()
 		{
 			BootstrapServers = connection.BootstrapServers,
 			SecurityProtocol = connection.SecurityProtocol,
@@ -31,7 +31,7 @@ public sealed class KafkaTopologyService(KafkaTopicCatalog catalog, IOptions<Kaf
 		};
 		adminConfiguration.Set("allow.auto.create.topics", "false");
 		using var admin = new AdminClientBuilder(adminConfiguration).Build();
-		var configuration = new Dictionary<string, string>
+		Dictionary<string, string> configuration = new()
 		{
 			["cleanup.policy"] = "delete",
 			["unclean.leader.election.enable"] = "false",
@@ -63,7 +63,7 @@ public sealed class KafkaTopologyService(KafkaTopicCatalog catalog, IOptions<Kaf
 				}
 				catch (CreateTopicsException exception) when (exception.Results.All(result => result.Error.Code == ErrorCode.TopicAlreadyExists))
 				{
-					logger.LogInformation("Kafka topic {Topic} was concurrently provisioned", topic);
+					MessagingLog.TopicConcurrentlyProvisioned(logger, topic);
 				}
 			}
 
@@ -95,10 +95,13 @@ public sealed class KafkaTopologyService(KafkaTopicCatalog catalog, IOptions<Kaf
 			}
 		}
 
-		logger.LogInformation("Kafka topology is ready for {TopicCount} registered topics", topics.Length);
+		MessagingLog.TopologyReady(logger, topics.Length);
 	}
 
-	public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+	public Task StopAsync(CancellationToken cancellationToken)
+	{
+		return Task.CompletedTask;
+	}
 
 	private static async Task<TopicMetadata> WaitForTopicAsync(IAdminClient admin, string topic,
 		TimeSpan timeout, CancellationToken cancellationToken)

@@ -22,12 +22,9 @@ public sealed class ProviderHttpTransport(HttpClient client, IProviderRequestGat
 		string provider, IProviderRequestPolicy rateLimitPolicy,
 		CancellationToken cancellationToken = default)
 	{
-		if (requestGate is null)
-		{
-			throw new InvalidOperationException("Provider request limiting is not registered for this transport.");
-		}
-
-		return await OpenLeasedStreamAsync(request, provider, rateLimitPolicy, cancellationToken);
+		return requestGate is null
+			? throw new InvalidOperationException("Provider request limiting is not registered for this transport.")
+			: await OpenLeasedStreamAsync(request, provider, rateLimitPolicy, cancellationToken);
 	}
 
 	public async ValueTask<ProviderResponse> SendAsync(HttpRequestMessage request, int maximumResponseBytes,
@@ -47,12 +44,9 @@ public sealed class ProviderHttpTransport(HttpClient client, IProviderRequestGat
 	public async ValueTask<ProviderStreamingResponse> OpenStreamAsync(HttpRequestMessage request,
 		CancellationToken cancellationToken = default)
 	{
-		if (requestGate is not null && provider is not null && rateLimitPolicy is not null)
-		{
-			return await OpenLeasedStreamAsync(request, provider, rateLimitPolicy, cancellationToken);
-		}
-
-		return await OpenStreamCoreAsync(request, null, null, cancellationToken);
+		return requestGate is not null && provider is not null && rateLimitPolicy is not null
+			? await OpenLeasedStreamAsync(request, provider, rateLimitPolicy, cancellationToken)
+			: await OpenStreamCoreAsync(request, null, null, cancellationToken);
 	}
 
 	public async ValueTask<ProviderResponse> SendAsync(HttpRequestMessage request, int maximumResponseBytes,
@@ -68,9 +62,11 @@ public sealed class ProviderHttpTransport(HttpClient client, IProviderRequestGat
 		return await SendCoreAsync(request, maximumResponseBytes, null, null, cancellationToken);
 	}
 
-	private CancellationTokenSource RequestCancellation(IAsyncDisposable lease, CancellationToken token) =>
-		CancellationTokenSource.CreateLinkedTokenSource(token, requestExecutor.Token,
+	private CancellationTokenSource RequestCancellation(IAsyncDisposable lease, CancellationToken token)
+	{
+		return CancellationTokenSource.CreateLinkedTokenSource(token, requestExecutor.Token,
 			lease is IProviderRequestLease owned ? owned.LeaseLost : CancellationToken.None);
+	}
 
 	private TimeSpan RetryDelay(HttpResponseMessage response)
 	{
@@ -91,7 +87,7 @@ public sealed class ProviderHttpTransport(HttpClient client, IProviderRequestGat
 		try
 		{
 			var budgetToken = requestExecutor.Token;
-			using var deadline = new CancellationTokenSource(RequestDuration(), clock);
+			using CancellationTokenSource deadline = new(RequestDuration(), clock);
 			using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, budgetToken, deadline.Token);
 			try
 			{
@@ -177,7 +173,7 @@ public sealed class ProviderHttpTransport(HttpClient client, IProviderRequestGat
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumResponseBytes);
 		var duration = RequestDuration();
 		var budgetToken = requestExecutor.Token;
-		using var deadline = new CancellationTokenSource(duration, clock);
+		using CancellationTokenSource deadline = new(duration, clock);
 		using var operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budgetToken, deadline.Token);
 		try
 		{
@@ -208,7 +204,7 @@ public sealed class ProviderHttpTransport(HttpClient client, IProviderRequestGat
 		}
 
 		await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
-		using var bytes = new MemoryStream();
+		using MemoryStream bytes = new();
 		var buffer = new byte[16384];
 		int read;
 		while ((read = await content.ReadAsync(buffer, cancellationToken)) != 0)
@@ -257,11 +253,8 @@ public sealed class ProviderHttpTransport(HttpClient client, IProviderRequestGat
 	private TimeSpan RequestDuration()
 	{
 		var maximum = requestExecutor.MaximumRequestDuration;
-		if (maximum <= TimeSpan.Zero || maximum == Timeout.InfiniteTimeSpan)
-		{
-			throw new InvalidOperationException("A provider executor must supply a positive finite request duration.");
-		}
-
-		return client.Timeout == Timeout.InfiniteTimeSpan || client.Timeout > maximum ? maximum : client.Timeout;
+		return maximum <= TimeSpan.Zero || maximum == Timeout.InfiniteTimeSpan
+			? throw new InvalidOperationException("A provider executor must supply a positive finite request duration.")
+			: client.Timeout == Timeout.InfiniteTimeSpan || client.Timeout > maximum ? maximum : client.Timeout;
 	}
 }

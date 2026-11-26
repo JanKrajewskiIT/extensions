@@ -17,7 +17,7 @@ public sealed class EfRecurringScheduleSource<TContext, TSchedule, TLease>(TCont
 		var now = clock.GetUtcNow();
 		var owner = after?.Owner;
 		var id = after?.Id;
-		using var identifiers = new NpgsqlCommandBuilder();
+		using NpgsqlCommandBuilder identifiers = new();
 		var schema = context.Model.GetDefaultSchema();
 		var table = schema is null ? "recurring_schedule_definitions" : identifiers.QuoteIdentifier(schema) + ".recurring_schedule_definitions";
 		// DISTINCT ON preserves the latest immutable version before applying owner pagination.
@@ -26,14 +26,14 @@ public sealed class EfRecurringScheduleSource<TContext, TSchedule, TLease>(TCont
 			""" WHERE "AvailableAt" <= {0} AND "PublishedAt" <= {1}""" +
 			""" ORDER BY "Owner", "Id", "PublishedAt" DESC, "Version" DESC""", now, now);
 		var candidates = from definition in context.Set<RecurringScheduleDefinitionRow>().FromSql(query).AsNoTracking()
-			join state in context.Set<RecurringScheduleStateRow>().AsNoTracking()
-				on new { definition.Owner, ScheduleId = definition.Id } equals new { state.Owner, state.ScheduleId } into states
-			from state in states.DefaultIfEmpty()
-			where definition.RevokedAt == null &&
-				(owner == null || definition.Owner.CompareTo(owner) > 0 || definition.Owner == owner && definition.Id.CompareTo(id) > 0) &&
-				(state == null || state.NextRunAt <= now && (state.LeaseUntil == null || state.LeaseUntil <= now))
-			orderby definition.Owner, definition.Id
-			select new { Definition = definition, State = state };
+						 join state in context.Set<RecurringScheduleStateRow>().AsNoTracking()
+							 on new { definition.Owner, ScheduleId = definition.Id } equals new { state.Owner, state.ScheduleId } into states
+						 from state in states.DefaultIfEmpty()
+						 where definition.RevokedAt == null &&
+							 (owner == null || definition.Owner.CompareTo(owner) > 0 || (definition.Owner == owner && definition.Id.CompareTo(id) > 0)) &&
+							 (state == null || (state.NextRunAt <= now && (state.LeaseUntil == null || state.LeaseUntil <= now)))
+						 orderby definition.Owner, definition.Id
+						 select new { Definition = definition, State = state };
 		var rows = await candidates.Take(MaximumSchedulesPerPass).ToArrayAsync(token);
 		var next = rows.Length == MaximumSchedulesPerPass ? new RecurringScheduleCursor(rows[^1].Definition.Owner, rows[^1].Definition.Id) : null;
 		var schedules = ImmutableArray.CreateBuilder<TSchedule>();
@@ -58,7 +58,7 @@ public sealed class EfRecurringScheduleSource<TContext, TSchedule, TLease>(TCont
 			}
 			catch (Exception failure) when (failure is System.Text.Json.JsonException or ArgumentException or InvalidDataException)
 			{
-				logger.LogWarning("Recurring schedule definition rejected ({FailureType})", failure.GetType().Name);
+				JobsLog.RecurringScheduleDefinitionRejected(logger, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 			}
 		}
 

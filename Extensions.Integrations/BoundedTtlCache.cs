@@ -95,7 +95,7 @@ public sealed class BoundedTtlCache<TKey, TValue> where TKey : notnull
 	private void Remove(LinkedListNode<Entry> node)
 	{
 		recency.Remove(node);
-		entries.Remove(node.Value.Key);
+		_ = entries.Remove(node.Value.Key);
 	}
 
 	private sealed record Entry(TKey Key, TValue Value, DateTimeOffset ExpiresAt);

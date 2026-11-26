@@ -26,12 +26,12 @@ public static class HttpProblemResponses
 
 		var read = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method) ||
 			context.GetEndpoint()?.Metadata.GetMetadata<ReadOnlyOperation>() is not null;
-		ImmutableArray<HttpValidationError> errors = failure.ValidationErrors.IsDefault ? [] : failure.ValidationErrors;
+		var errors = failure.ValidationErrors.IsDefault ? [] : failure.ValidationErrors;
 		var correlation = HttpCorrelation.GetOrCreate(context);
 		var clock = context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
 		return new("about:blank", "The operation could not be completed.", failure.Status,
 			SafeCode(failure.Code, "operation.failed"), context.TraceIdentifier, correlation.ToString("D"), clock.GetUtcNow(),
-			read && failure.AllowReadRetry && failure.Status is (429 or 503),
+			read && failure.AllowReadRetry && failure.Status is 429 or 503,
 			[.. errors.Take(MaximumValidationErrors).Select(error => new HttpValidationError(DefaultHttpExceptionMapper.SafePath(error.Path),
 				SafeCode(error.Code, "request.invalid")))]);
 	}
@@ -59,27 +59,32 @@ public static class HttpProblemResponses
 	}
 
 	/// <summary>Default machine code for an HTTP status.</summary>
-	public static string Code(int status) => status switch
+	public static string Code(int status)
 	{
-		400 => "request.invalid",
-		401 => "authentication.required",
-		403 => "resource.forbidden",
-		404 => "resource.not_found",
-		408 => "request.timeout",
-		409 => "operation.conflict",
-		412 => "resource.precondition_failed",
-		413 => "request.too_large",
-		415 => "request.media_type_unsupported",
-		422 => "request.unprocessable",
-		428 => "resource.precondition_required",
-		429 => "request.rate_limited",
-		501 => "operation.not_implemented",
-		503 => "dependency.unavailable",
-		_ => "operation.failed",
-	};
+		return status switch
+		{
+			400 => "request.invalid",
+			401 => "authentication.required",
+			403 => "resource.forbidden",
+			404 => "resource.not_found",
+			408 => "request.timeout",
+			409 => "operation.conflict",
+			412 => "resource.precondition_failed",
+			413 => "request.too_large",
+			415 => "request.media_type_unsupported",
+			422 => "request.unprocessable",
+			428 => "resource.precondition_required",
+			429 => "request.rate_limited",
+			501 => "operation.not_implemented",
+			503 => "dependency.unavailable",
+			_ => "operation.failed",
+		};
+	}
 
 	/// <summary>Accepts bounded machine identifiers; the mapper must supply trusted codes, never exception messages.</summary>
-	public static string SafeCode(string? code, string fallback) =>
-		!string.IsNullOrEmpty(code) && code.Length <= 160 && code.All(value => char.IsAsciiLetterOrDigit(value) || value is '.' or '_' or '-' or ':')
+	public static string SafeCode(string? code, string fallback)
+	{
+		return !string.IsNullOrEmpty(code) && code.Length <= 160 && code.All(value => char.IsAsciiLetterOrDigit(value) || value is '.' or '_' or '-' or ':')
 			? code : fallback;
+	}
 }

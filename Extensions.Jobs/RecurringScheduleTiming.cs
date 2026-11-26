@@ -11,12 +11,9 @@ public static class RecurringScheduleTiming
 	public static DateTimeOffset NextRunAt(RecurringScheduleInfo definition, RecurringScheduleStateRow? state)
 	{
 		ArgumentNullException.ThrowIfNull(definition);
-		if (state is null)
-		{
-			return definition.FirstRunAt;
-		}
-
-		return state.DefinitionVersion == definition.Version || state.NextRunAt >= definition.FirstRunAt
+		return state is null
+			? definition.FirstRunAt
+			: state.DefinitionVersion == definition.Version || state.NextRunAt >= definition.FirstRunAt
 			? state.NextRunAt : definition.FirstRunAt;
 	}
 }

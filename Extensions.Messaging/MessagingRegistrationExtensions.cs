@@ -19,14 +19,14 @@ public static class MessagingRegistrationExtensions
 		var options = services.AddOptions<KafkaOptions>().Bind(kafka);
 		if (configure is not null)
 		{
-			options.PostConfigure(configure);
+			_ = options.PostConfigure(configure);
 		}
 
-		options.Validate(value => value.IsValid(), "Kafka requires valid bootstrap, security and bounded delivery settings.").ValidateOnStart();
-		services.AddOptions<KafkaTopologyOptions>().Bind(kafka.GetSection("Topology"))
+		_ = options.Validate(value => value.IsValid(), "Kafka requires valid bootstrap, security and bounded delivery settings.").ValidateOnStart();
+		_ = services.AddOptions<KafkaTopologyOptions>().Bind(kafka.GetSection("Topology"))
 			.Validate(value => value.IsValid(), "Kafka topology requires explicit partitions, replication, ISR and bounded retention.")
 			.ValidateOnStart();
-		services.AddOptions<OutboxOptions>().Bind(outbox)
+		_ = services.AddOptions<OutboxOptions>().Bind(outbox)
 			.Validate<IOptions<KafkaOptions>>((value, connection) => value.MaximumAttempts > 0 &&
 				value.PollInterval > TimeSpan.Zero && value.RetryDelay > TimeSpan.Zero &&
 				value.LeaseDuration > TimeSpan.FromMilliseconds(connection.Value.DeliveryTimeoutMilliseconds) + TimeSpan.FromSeconds(10),

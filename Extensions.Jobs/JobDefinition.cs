@@ -20,14 +20,14 @@ public record JobDefinition<TScope, TTrace, TArtifact>(
 {
 	public void Validate()
 	{
-		DomainGuard.Identity(Id, nameof(Id));
-		DomainGuard.Identity(CommandId, nameof(CommandId));
-		DomainGuard.Required(OwnerModule, nameof(OwnerModule));
-		DomainGuard.Required(Kind, nameof(Kind));
-		DomainGuard.Required(IdempotencyKey, nameof(IdempotencyKey));
-		DomainGuard.Required(ConcurrencyKey, nameof(ConcurrencyKey));
-		DomainGuard.Required(RequestedBy, nameof(RequestedBy));
-		DomainGuard.Positive(MaximumAttempts, nameof(MaximumAttempts));
+		_ = DomainGuard.Identity(Id, nameof(Id));
+		_ = DomainGuard.Identity(CommandId, nameof(CommandId));
+		_ = DomainGuard.Required(OwnerModule, nameof(OwnerModule));
+		_ = DomainGuard.Required(Kind, nameof(Kind));
+		_ = DomainGuard.Required(IdempotencyKey, nameof(IdempotencyKey));
+		_ = DomainGuard.Required(ConcurrencyKey, nameof(ConcurrencyKey));
+		_ = DomainGuard.Required(RequestedBy, nameof(RequestedBy));
+		_ = DomainGuard.Positive(MaximumAttempts, nameof(MaximumAttempts));
 		ArgumentNullException.ThrowIfNull(Scope);
 		ArgumentNullException.ThrowIfNull(Trace);
 		ArgumentNullException.ThrowIfNull(Input);

@@ -12,11 +12,12 @@ internal sealed class ProviderTraceObserver : IProviderRequestObserver
 
 	public void LeaseLost(Exception failure)
 	{
-		Trace.TraceError("Provider quota lease was lost ({0}).", failure.GetType().Name);
+		Trace.TraceError("Provider quota lease was lost ({0}).", Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 	}
 
 	public void CleanupFailed(ProviderCleanupStage stage, Exception failure)
 	{
-		Trace.TraceWarning("Provider cleanup failed at {0} ({1}); the primary result is retained.", stage, failure.GetType().Name);
+		Trace.TraceWarning("Provider cleanup failed at {0} ({1}); the primary result is retained.",
+			stage, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 	}
 }

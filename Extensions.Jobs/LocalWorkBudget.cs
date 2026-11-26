@@ -20,12 +20,7 @@ public class LocalWorkBudget(int maximumAttempts, CancellationToken token, Func<
 	public ValueTask TakeAsync(WorkAttemptKind kind, CancellationToken token)
 	{
 		token.ThrowIfCancellationRequested();
-		DomainGuard.Defined(kind, nameof(kind));
-		if (Interlocked.Decrement(ref remaining) < 0)
-		{
-			throw failure("budget.operation_attempts_exhausted");
-		}
-
-		return ValueTask.CompletedTask;
+		_ = DomainGuard.Defined(kind, nameof(kind));
+		return Interlocked.Decrement(ref remaining) < 0 ? throw failure("budget.operation_attempts_exhausted") : ValueTask.CompletedTask;
 	}
 }

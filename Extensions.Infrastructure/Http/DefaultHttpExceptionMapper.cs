@@ -11,7 +11,10 @@ namespace Extensions.Infrastructure.Http;
 public sealed class DefaultHttpExceptionMapper : IHttpExceptionMapper
 {
 	/// <inheritdoc />
-	public HttpFailure? Map(HttpContext context, Exception exception) => MapDefault(context, exception);
+	public HttpFailure? Map(HttpContext context, Exception exception)
+	{
+		return MapDefault(context, exception);
+	}
 
 	/// <summary>Maps shared and BCL failures, retaining the original Extensions status distinctions.</summary>
 	public static HttpFailure? MapDefault(HttpContext context, Exception exception)
@@ -54,6 +57,8 @@ public sealed class DefaultHttpExceptionMapper : IHttpExceptionMapper
 	}
 
 	/// <summary>Bounds a field path and rejects control characters before exposing it.</summary>
-	public static string SafePath(string? path) =>
-		string.IsNullOrEmpty(path) || path.Length > 512 || path.Any(char.IsControl) ? "$" : path;
+	public static string SafePath(string? path)
+	{
+		return string.IsNullOrEmpty(path) || path.Length > 512 || path.Any(char.IsControl) ? "$" : path;
+	}
 }

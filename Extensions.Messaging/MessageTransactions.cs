@@ -27,7 +27,7 @@ public static class MessageTransactions
 			return existing.PayloadHash == payloadHash ? MessageAcceptance.Duplicate : MessageAcceptance.ConflictingDuplicate;
 		}
 
-		inbox.Add(new InboxRow
+		_ = inbox.Add(new InboxRow
 		{
 			Consumer = consumer,
 			ScopeKey = scopeKey,
@@ -39,7 +39,7 @@ public static class MessageTransactions
 	}
 
 	public static async ValueTask StageAsync(DbContext context, string topic, Guid messageId, string partitionKey,
-		string payload, DateTimeOffset now, CancellationToken cancellationToken)
+		string payload, DateTimeOffset now, CancellationToken cancellationToken, IOutboxAdmission? admission = null)
 	{
 		ArgumentNullException.ThrowIfNull(context);
 		ArgumentException.ThrowIfNullOrWhiteSpace(topic);
@@ -50,6 +50,7 @@ public static class MessageTransactions
 			throw new ArgumentException("A message requires an identity.", nameof(messageId));
 		}
 
+		admission?.Validate(topic, payload);
 		await context.LockAsync(DatabaseLockKeys.Create("outbox", partitionKey), cancellationToken);
 		var streams = context.Set<OutboxStreamRow>();
 		var stream = streams.Local.SingleOrDefault(row => row.StreamKey == partitionKey)
@@ -57,11 +58,11 @@ public static class MessageTransactions
 		if (stream is null)
 		{
 			stream = new OutboxStreamRow { StreamKey = partitionKey };
-			streams.Add(stream);
+			_ = streams.Add(stream);
 		}
 
 		stream.Sequence = checked(stream.Sequence + 1);
-		context.Set<OutboxRow>().Add(new OutboxRow
+		_ = context.Set<OutboxRow>().Add(new OutboxRow
 		{
 			Id = messageId,
 			Topic = topic,

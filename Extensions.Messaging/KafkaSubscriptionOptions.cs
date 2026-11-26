@@ -15,12 +15,19 @@ public class KafkaSubscriptionOptions
 	public string[] MessageTypes { get; set; } = [];
 	public TimeSpan ProcessingBudget => TimeSpan.FromTicks(checked(ProcessingTimeout.Ticks * MaximumAttempts));
 
-	public bool HasValidGroup(string prefix) => !string.IsNullOrWhiteSpace(Group) && Group.Length <= 200 &&
+	public bool HasValidGroup(string prefix)
+	{
+		return !string.IsNullOrWhiteSpace(Group) && Group.Length <= 200 &&
 		Group.StartsWith(prefix, StringComparison.Ordinal) && Group.All(value => char.IsAsciiLetterOrDigit(value) || value is '.' or '_' or '-');
+	}
 
-	public bool HasValidProcessingPolicy() => !string.IsNullOrWhiteSpace(Name) && !string.IsNullOrWhiteSpace(Topic) &&
+	public bool HasValidProcessingPolicy()
+	{
+		return !string.IsNullOrWhiteSpace(Name) && Name.Length <= 128 &&
+		Name.All(value => char.IsAsciiLetterOrDigit(value) || value is '.' or '_' or '-') && KafkaTopicCatalog.IsValidName(Topic) &&
 		ProcessingTimeout > TimeSpan.Zero && ProcessingTimeout <= TimeSpan.FromMinutes(2) &&
 		MaximumAttempts is >= 1 and <= 10 && MaximumWorkAttempts >= MaximumAttempts && MaximumWorkAttempts <= 1000000 &&
 		RetryInitialDelay >= TimeSpan.FromMilliseconds(10) && RetryInitialDelay <= RetryMaximumDelay &&
 		RetryMaximumDelay <= TimeSpan.FromSeconds(5);
+	}
 }

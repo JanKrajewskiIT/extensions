@@ -27,7 +27,7 @@ public sealed class DistributedProviderRequestGate : IProviderRequestGate
 		var resolved = ProviderRequestPolicy.Resolve(policy, provider);
 		var lease = Guid.NewGuid();
 		var started = clock.GetTimestamp();
-		using var timeout = new CancellationTokenSource(options.MaximumQueueWait, clock);
+		using CancellationTokenSource timeout = new(options.MaximumQueueWait, clock);
 		using var queue = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
 		try
 		{
@@ -59,11 +59,8 @@ public sealed class DistributedProviderRequestGate : IProviderRequestGate
 		CancellationToken cancellationToken = default)
 	{
 		var resolved = ProviderRequestPolicy.Resolve(policy, provider);
-		if (delay <= TimeSpan.Zero || delay > TimeSpan.FromDays(1))
-		{
-			throw new ArgumentOutOfRangeException(nameof(delay));
-		}
-
-		return store.DeferAsync(resolved.Partition, delay, cancellationToken);
+		return delay <= TimeSpan.Zero || delay > TimeSpan.FromDays(1)
+			? throw new ArgumentOutOfRangeException(nameof(delay))
+			: store.DeferAsync(resolved.Partition, delay, cancellationToken);
 	}
 }

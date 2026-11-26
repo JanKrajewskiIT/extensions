@@ -25,14 +25,19 @@ public sealed class ObjectStoreOptions
 	public TimeSpan RequestTimeout { get; set; } = DefaultRequestTimeout;
 
 	/// <summary>Validates non-secret settings without including their values in diagnostics.</summary>
-	public static bool Valid(ObjectStoreOptions value) =>
-		!string.IsNullOrWhiteSpace(value.Bucket) && value.Bucket.Length <= 63 &&
+	public static bool Valid(ObjectStoreOptions value)
+	{
+		return !string.IsNullOrWhiteSpace(value.Bucket) && value.Bucket.Length <= 63 &&
 		!string.IsNullOrWhiteSpace(value.StoreName) && value.StoreName.Length <= 200 &&
 		!string.IsNullOrWhiteSpace(value.Region) && value.Region.Length <= 200 && value.MaximumObjectBytes > 0 &&
 		value.RequestTimeout > TimeSpan.Zero && value.RequestTimeout <= TimeSpan.FromMinutes(15) &&
 		(value.ServiceUrl is null || ValidOrigin(value.ServiceUrl));
+	}
 
-	private static bool ValidOrigin(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+	private static bool ValidOrigin(string value)
+	{
+		return Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
 		uri.Scheme == Uri.UriSchemeHttps && uri.AbsolutePath == "/" && uri.UserInfo.Length == 0 &&
 		uri.Query.Length == 0 && uri.Fragment.Length == 0;
+	}
 }

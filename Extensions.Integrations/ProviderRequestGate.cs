@@ -7,7 +7,7 @@ public sealed class ProviderRequestGate : IProviderRequestGate
 {
 	private const int MaximumPartitions = 256;
 	private readonly object sync = new();
-	private readonly Dictionary<string, Partition> partitions = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, Partition> partitions = [with(StringComparer.Ordinal)];
 	private readonly TimeProvider clock;
 	private readonly ProviderGateOptions options;
 
@@ -84,12 +84,9 @@ public sealed class ProviderRequestGate : IProviderRequestGate
 		{
 			if (partitions.TryGetValue(policy.Partition, out var existing))
 			{
-				if (existing.Hash != policy.PolicyHash || existing.Limits != policy.Limits)
-				{
-					throw new InvalidOperationException("A local quota policy changed during the host lifetime.");
-				}
-
-				return existing;
+				return existing.Hash != policy.PolicyHash || existing.Limits != policy.Limits
+					? throw new InvalidOperationException("A local quota policy changed during the host lifetime.")
+					: existing;
 			}
 
 			if (partitions.Count >= MaximumPartitions)
@@ -97,7 +94,7 @@ public sealed class ProviderRequestGate : IProviderRequestGate
 				throw new InvalidOperationException("The local provider partition budget is exhausted.");
 			}
 
-			var created = new Partition(policy.PolicyHash, policy.Limits);
+			Partition created = new(policy.PolicyHash, policy.Limits);
 			partitions.Add(policy.Partition, created);
 			return created;
 		}

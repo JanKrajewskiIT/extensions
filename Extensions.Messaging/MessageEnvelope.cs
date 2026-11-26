@@ -24,7 +24,7 @@ public record MessageEnvelope<TPayload, TScope, TOrigin, TTrace> where TPayload 
 		Producer = DomainGuard.Required(producer, nameof(producer));
 		ProducerVersion = DomainGuard.Required(producerVersion, nameof(producerVersion));
 		PartitionKey = DomainGuard.Required(partitionKey, nameof(partitionKey));
-		if (kind == MessageKind.Command && deadline is null || deadline <= publishedAt)
+		if ((kind == MessageKind.Command && deadline is null) || deadline <= publishedAt)
 		{
 			throw new ArgumentException("A command requires a deadline after publication.", nameof(deadline));
 		}

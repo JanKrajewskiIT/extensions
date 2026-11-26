@@ -77,7 +77,7 @@ public sealed class RecurringOccurrencePreparation : IAsyncDisposable
 			while (true)
 			{
 				await Task.Delay(RecurringScheduleTiming.RenewalInterval, clock, renewalCancellation.Token);
-				using var timeout = new CancellationTokenSource(RecurringScheduleTiming.RenewalInterval, clock);
+				using CancellationTokenSource timeout = new(RecurringScheduleTiming.RenewalInterval, clock);
 				using var operation = CancellationTokenSource.CreateLinkedTokenSource(renewalCancellation.Token, timeout.Token);
 				await renew(operation.Token);
 			}

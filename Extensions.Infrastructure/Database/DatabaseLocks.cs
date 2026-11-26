@@ -19,6 +19,6 @@ public static class DatabaseLocks
 		DatabaseTransactions.RequireCompatibleExecutionStrategy(context);
 
 		// PostgreSQL transaction advisory locks have no equivalent EF LINQ operation.
-		await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+		_ = await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
 	}
 }

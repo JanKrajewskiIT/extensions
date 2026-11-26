@@ -4,8 +4,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Extensions.Infrastructure.Commands;
 
 internal sealed class PipelineCommandHandler<TContext, TCommand>(CommandPipeline<TContext, TCommand, CommandUnit> pipeline)
-    : ICommandHandler<TCommand> where TContext : DbContext where TCommand : ICommand
+	: ICommandHandler<TCommand> where TContext : DbContext where TCommand : ICommand
 {
-    public Task ExecuteAsync(TCommand command, CancellationToken cancellationToken = default) =>
-        pipeline.ExecuteAsync(command, cancellationToken);
+	public Task ExecuteAsync(TCommand command, CancellationToken cancellationToken = default)
+	{
+		return pipeline.ExecuteAsync(command, cancellationToken);
+	}
 }

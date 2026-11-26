@@ -49,5 +49,8 @@ public sealed class KafkaPublisher<TMessage> : IIntegrationPublisher<TMessage>, 
 		}
 	}
 
-	public void Dispose() => producer.Dispose();
+	public void Dispose()
+	{
+		producer.Dispose();
+	}
 }

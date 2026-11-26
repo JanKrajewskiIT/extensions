@@ -22,11 +22,11 @@ public static class WorkCapacity
 		IReadOnlyCollection<CapacityReservation> active, bool critical, long reserved)
 	{
 		var reservedToday = active.Where(value => DateOnly.FromDateTime(value.StartedAt.UtcDateTime) == day).Sum(value => value.ReservedMilliseconds);
-		var background = active.Where(value => !value.Protected).ToArray();
+		CapacityReservation[] background = [.. active.Where(value => !value.Protected)];
 		var backgroundReserved = background.Where(value => DateOnly.FromDateTime(value.StartedAt.UtcDateTime) == day).Sum(value => value.ReservedMilliseconds);
 		if (active.Count >= policy.MaximumConcurrency || used + reservedToday > policy.DailySlotMilliseconds - reserved ||
-			!critical && (background.Length >= policy.MaximumConcurrency - policy.ReservedCriticalConcurrency ||
-				usedBackground + backgroundReserved > policy.DailySlotMilliseconds - policy.ReservedCriticalSlotMilliseconds - reserved))
+			(!critical && (background.Length >= policy.MaximumConcurrency - policy.ReservedCriticalConcurrency ||
+				usedBackground + backgroundReserved > policy.DailySlotMilliseconds - policy.ReservedCriticalSlotMilliseconds - reserved)))
 		{
 			throw new WorkAdmissionDeferredException("budget.shared_capacity_exhausted", TimeSpan.FromSeconds(5));
 		}

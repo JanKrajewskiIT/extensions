@@ -9,7 +9,10 @@ public sealed class CancellationWriteFence(string key, CancellationToken token) 
 	public string Key { get; } = DatabaseLockKeys.FromText(key);
 
 	/// <inheritdoc />
-	public bool Protects(DbContext context) => true;
+	public bool Protects(DbContext context)
+	{
+		return true;
+	}
 
 	/// <inheritdoc />
 	public ValueTask RequireAsync(DbContext context, CancellationToken cancellationToken)

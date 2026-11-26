@@ -3,12 +3,17 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.13.0</Version>
+    <Version>1.14.0</Version>
     <Deterministic>true</Deterministic>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
-    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisLevel>11.0</AnalysisLevel>
+    <AnalysisMode>None</AnalysisMode>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ExtensionsAdvisoryDiagnostics>CA1031</ExtensionsAdvisoryDiagnostics>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);$(ExtensionsAdvisoryDiagnostics)</WarningsNotAsErrors>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <Authors>JanKrajewskiIT</Authors>
     <Company>Extensions</Company>
     <RepositoryUrl>https://github.com/JanKrajewskiIT/extensions</RepositoryUrl>

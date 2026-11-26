@@ -10,7 +10,7 @@ internal static class MessageTrace
 
 	public static Headers Headers(string? traceParent)
 	{
-		var headers = new Headers();
+		Headers headers = [];
 		if (traceParent is not null && ActivityContext.TryParse(traceParent, null, out _))
 		{
 			headers.Add(Header, Encoding.UTF8.GetBytes(traceParent));
@@ -27,8 +27,15 @@ internal static class MessageTrace
 		}
 
 		var parent = Encoding.UTF8.GetString(bytes);
-		return ActivityContext.TryParse(parent, null, out _)
-			? new Activity("messaging.process").SetIdFormat(ActivityIdFormat.W3C).SetParentId(parent).Start()
-			: null;
+		if (!ActivityContext.TryParse(parent, null, out _))
+		{
+			return null;
+		}
+
+		var activity = new Activity("messaging.process");
+		_ = activity.SetIdFormat(ActivityIdFormat.W3C);
+		_ = activity.SetParentId(parent);
+		_ = activity.Start();
+		return activity;
 	}
 }

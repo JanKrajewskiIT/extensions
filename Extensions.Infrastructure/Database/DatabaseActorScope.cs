@@ -13,7 +13,10 @@ public sealed class DatabaseActorScope(Func<string?> authenticatedSubject)
 	public string Subject => authenticated() ?? jobSubject
 		?? throw new UnauthorizedAccessException("The operation requires an authenticated or delegated actor.");
 
-	public bool CanMutate(string owner) => owner == AvailableSubject || mutation?.Owner == owner;
+	public bool CanMutate(string owner)
+	{
+		return owner == AvailableSubject || mutation?.Owner == owner;
+	}
 
 	public IDisposable AuthorizeOwnedMutation(string owner)
 	{
@@ -25,7 +28,7 @@ public sealed class DatabaseActorScope(Func<string?> authenticatedSubject)
 	public void SetJobSubject(string subject)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(subject);
-		if (jobSubject is not null && jobSubject != subject || authenticated() is { } user && user != subject)
+		if ((jobSubject is not null && jobSubject != subject) || (authenticated() is { } user && user != subject))
 		{
 			throw new InvalidOperationException("An operation scope cannot change its actor.");
 		}

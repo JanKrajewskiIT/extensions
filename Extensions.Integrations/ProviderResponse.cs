@@ -7,5 +7,8 @@ public sealed record ProviderResponse(HttpStatusCode StatusCode, byte[] Content)
 {
 	public bool IsSuccess => (int)StatusCode is >= 200 and < 300;
 
-	public JsonDocument Parse() => JsonDocument.Parse(Content);
+	public JsonDocument Parse()
+	{
+		return JsonDocument.Parse(Content);
+	}
 }

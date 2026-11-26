@@ -8,25 +8,25 @@ public static class MessagingModelBuilderExtensions
 	{
 		ArgumentNullException.ThrowIfNull(modelBuilder);
 		var outbox = modelBuilder.Entity<OutboxRow>();
-		outbox.ToTable("outbox");
-		outbox.HasKey(row => row.Id);
-		outbox.Property(row => row.Payload).HasColumnType("jsonb");
-		outbox.Property(row => row.Version).IsConcurrencyToken();
-		outbox.Property(row => row.StreamKey).HasMaxLength(512);
-		outbox.Property(row => row.Topic).HasMaxLength(249);
-		outbox.HasIndex(row => new { row.StreamKey, row.StreamSequence }).IsUnique();
-		outbox.HasIndex(row => new { row.PublishedAt, row.QuarantinedAt, row.NextAttemptAt });
+		_ = outbox.ToTable("outbox");
+		_ = outbox.HasKey(row => row.Id);
+		_ = outbox.Property(row => row.Payload).HasColumnType("jsonb");
+		_ = outbox.Property(row => row.Version).IsConcurrencyToken();
+		_ = outbox.Property(row => row.StreamKey).HasMaxLength(512);
+		_ = outbox.Property(row => row.Topic).HasMaxLength(249);
+		_ = outbox.HasIndex(row => new { row.StreamKey, row.StreamSequence }).IsUnique();
+		_ = outbox.HasIndex(row => new { row.PublishedAt, row.QuarantinedAt, row.NextAttemptAt });
 		var inbox = modelBuilder.Entity<InboxRow>();
-		inbox.ToTable("inbox");
-		inbox.HasKey(row => new { row.Consumer, row.ScopeKey, row.MessageId });
-		inbox.Property(row => row.Consumer).HasMaxLength(200);
-		inbox.Property(row => row.ScopeKey).HasMaxLength(200);
-		inbox.Property(row => row.PayloadHash).HasMaxLength(64);
+		_ = inbox.ToTable("inbox");
+		_ = inbox.HasKey(row => new { row.Consumer, row.ScopeKey, row.MessageId });
+		_ = inbox.Property(row => row.Consumer).HasMaxLength(200);
+		_ = inbox.Property(row => row.ScopeKey).HasMaxLength(200);
+		_ = inbox.Property(row => row.PayloadHash).HasMaxLength(64);
 		var streams = modelBuilder.Entity<OutboxStreamRow>();
-		streams.ToTable("outbox_streams");
-		streams.HasKey(row => row.StreamKey);
-		streams.Property(row => row.StreamKey).HasMaxLength(512);
-		streams.Property(row => row.Sequence).IsConcurrencyToken();
+		_ = streams.ToTable("outbox_streams");
+		_ = streams.HasKey(row => row.StreamKey);
+		_ = streams.Property(row => row.StreamKey).HasMaxLength(512);
+		_ = streams.Property(row => row.Sequence).IsConcurrencyToken();
 		return modelBuilder;
 	}
 
@@ -34,10 +34,10 @@ public static class MessagingModelBuilderExtensions
 	{
 		ArgumentNullException.ThrowIfNull(modelBuilder);
 		var quarantine = modelBuilder.Entity<QuarantineRow>();
-		quarantine.ToTable("quarantine");
-		quarantine.HasKey(row => row.Id);
-		quarantine.HasIndex(row => new { row.Consumer, row.Topic, row.Partition, row.Offset }).IsUnique();
-		quarantine.Property(row => row.Version).IsConcurrencyToken();
+		_ = quarantine.ToTable("quarantine");
+		_ = quarantine.HasKey(row => row.Id);
+		_ = quarantine.HasIndex(row => new { row.Consumer, row.Topic, row.Partition, row.Offset }).IsUnique();
+		_ = quarantine.Property(row => row.Version).IsConcurrencyToken();
 		return modelBuilder;
 	}
 }

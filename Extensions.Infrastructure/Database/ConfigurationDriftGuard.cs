@@ -57,7 +57,7 @@ public sealed class ConfigurationDriftGuard<TRow>(DbContext context) where TRow 
 		}
 
 		await revoke(row, document, reason, token);
-		await storage.SaveChangesAsync(token);
+		_ = await storage.SaveChangesAsync(token);
 		await transaction.CommitAsync(token);
 		return reason;
 	}

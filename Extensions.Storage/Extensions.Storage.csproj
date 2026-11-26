@@ -7,8 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../Extensions.Domain/Extensions.Domain.csproj" />
     <PackageReference Include="AWSSDK.S3" />
-    <PackageReference Include="Microsoft.Extensions.Options" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" />
   </ItemGroup>
   <ItemGroup>

@@ -5,14 +5,13 @@ namespace Extensions.Messaging;
 public sealed class KafkaTopicCatalog
 {
 	private readonly object gate = new();
-	private readonly HashSet<string> names = new(StringComparer.Ordinal);
+	private readonly HashSet<string> names = [with(StringComparer.Ordinal)];
 	private const int MaximumTopics = 128;
 	private const int MaximumTopicLength = 249;
 
 	public void Register(string name)
 	{
-		if (string.IsNullOrWhiteSpace(name) || name.Length > MaximumTopicLength || name is "." or ".." ||
-			name.Any(value => !char.IsAsciiLetterOrDigit(value) && value is not ('.' or '_' or '-')))
+		if (!IsValidName(name))
 		{
 			throw new ArgumentException("A topic requires a bounded ASCII name.", nameof(name));
 		}
@@ -24,8 +23,14 @@ public sealed class KafkaTopicCatalog
 				throw new InvalidOperationException("The topic catalog exceeds its registration bound.");
 			}
 
-			names.Add(name);
+			_ = names.Add(name);
 		}
+	}
+
+	internal static bool IsValidName(string? name)
+	{
+		return !string.IsNullOrWhiteSpace(name) && name.Length <= MaximumTopicLength &&
+		name is not ("." or "..") && name.All(value => char.IsAsciiLetterOrDigit(value) || value is '.' or '_' or '-');
 	}
 
 	public ImmutableArray<string> Snapshot()

@@ -47,7 +47,7 @@ public class JobRunner<TJob>(IServiceScopeFactory scopes, TimeProvider clock, IO
 			}
 			catch (Exception failure)
 			{
-				logger.LogError("Durable job runner iteration failed ({FailureType})", failure.GetType().Name);
+				JobsLog.JobRunnerIterationFailed(logger, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 				delay = options.Value.PollInterval;
 			}
 		}
@@ -69,7 +69,7 @@ public class JobRunner<TJob>(IServiceScopeFactory scopes, TimeProvider clock, IO
 		}
 
 		using var actor = worker.EnterScope(initial, options.Value.WorkerId);
-		using var execution = new JobExecution<TJob>(initial, persistence, codec, clock, options.Value.LeaseDuration, executionCancellation);
+		using JobExecution<TJob> execution = new(initial, persistence, codec, clock, options.Value.LeaseDuration, executionCancellation);
 		await ExecuteAttemptAsync(worker, execution, executionCancellation, stoppingToken);
 	}
 
@@ -88,11 +88,11 @@ public class JobRunner<TJob>(IServiceScopeFactory scopes, TimeProvider clock, IO
 			}
 			catch (OperationCanceledException) when (heartbeatCancellation.IsCancellationRequested)
 			{
-				logger.LogDebug("Stopped heartbeat for job {JobId}", id);
+				JobsLog.HeartbeatStopped(logger, id);
 			}
 			catch (Exception secondary)
 			{
-				logger.LogWarning("Heartbeat cleanup failed for {JobId} ({FailureType}); the job outcome is retained", id, secondary.GetType().Name);
+				JobsLog.HeartbeatCleanupFailed(logger, id, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(secondary));
 			}
 		}
 
@@ -114,7 +114,7 @@ public class JobRunner<TJob>(IServiceScopeFactory scopes, TimeProvider clock, IO
 		}
 		catch (OperationCanceledException) when (executionCancellation.IsCancellationRequested)
 		{
-			logger.LogWarning("Job {JobId} stopped after loss of its renewable lease", id);
+			JobsLog.JobStoppedAfterLeaseLoss(logger, id);
 		}
 		catch (Exception failure)
 		{
@@ -127,21 +127,21 @@ public class JobRunner<TJob>(IServiceScopeFactory scopes, TimeProvider clock, IO
 
 			executionCancellation.Token.ThrowIfCancellationRequested();
 			var classification = worker.Classify(failure, execution.Details.Attempts);
-			if (classification.Deferred && classification.Kind != JobFailureKind.Transient ||
-				classification.RetryAfter is { } retryAfter && retryAfter <= TimeSpan.Zero)
+			if ((classification.Deferred && classification.Kind != JobFailureKind.Transient) ||
+				(classification.RetryAfter is { } retryAfter && retryAfter <= TimeSpan.Zero))
 			{
 				throw new InvalidOperationException("Deferred failures must be transient and explicit retry delays must be positive.");
 			}
 
-			logger.Log(classification.Kind == JobFailureKind.Permanent ? LogLevel.Error : LogLevel.Warning,
-				"Job {JobId} attempt failed with {FailureCode} ({FailureType})", id, classification.Code, failure.GetType().Name);
+			JobsLog.JobAttemptFailed(logger, classification.Kind == JobFailureKind.Permanent ? LogLevel.Error : LogLevel.Warning,
+				id, classification.Code, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 			var delay = classification.RetryAfter ?? (classification.Kind == JobFailureKind.Transient
-				? options.Value.DefaultRetryDelay : (TimeSpan?)null);
+				? options.Value.DefaultRetryDelay : null);
 			await execution.FinishAsync(job =>
 			{
 				var now = clock.GetUtcNow();
-				var retry = delay is { } duration && duration < job.Details.Definition.Deadline - now
-					? now + duration : (DateTimeOffset?)null;
+				DateTimeOffset? retry = delay is { } duration && duration < job.Details.Definition.Deadline - now
+					? now + duration : null;
 				if (classification.Deferred && retry is { } deferred && deferred < job.Details.Definition.Deadline)
 				{
 					job.DeferForCapacity(classification.Code, now, deferred);
@@ -171,11 +171,12 @@ public class JobRunner<TJob>(IServiceScopeFactory scopes, TimeProvider clock, IO
 		}
 		catch (OperationCanceledException) when (token.IsCancellationRequested)
 		{
-			logger.LogDebug("Job renewal loop stopped");
+			JobsLog.JobRenewalLoopStopped(logger);
 		}
 		catch (Exception failure)
 		{
-			logger.LogError("Job {JobId} heartbeat failed ({FailureType}); cancelling its handler", execution.Details.Definition.Id, failure.GetType().Name);
+			JobsLog.JobHeartbeatFailed(logger, execution.Details.Definition.Id,
+				Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 			await cancellation.CancelAsync();
 		}
 	}

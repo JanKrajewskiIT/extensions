@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using Confluent.Kafka;
+using Confluent.Kafka.Admin;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -6,24 +8,47 @@ using Microsoft.Extensions.Options;
 
 namespace Extensions.Messaging;
 
-public sealed class KafkaConsumerService<TMessage>(IServiceScopeFactory scopes,
-	IMessageCodec<TMessage> codec, IMessageDeliveryPolicy<TMessage> policy,
-	IOptions<KafkaOptions> kafkaOptions, IOptions<KafkaSubscriptionOptions> subscriptionOptions,
-	TimeProvider clock, ILogger<KafkaConsumerService<TMessage>> logger) : BackgroundService where TMessage : notnull
+public sealed class KafkaConsumerService<TMessage> : BackgroundService where TMessage : notnull
 {
+	private const int MaximumTelemetryPartitionsPerPoll = 16;
+	private static readonly TimeSpan telemetryInterval = TimeSpan.FromSeconds(5);
+	private static readonly TimeSpan telemetryRequestTimeout = TimeSpan.FromSeconds(2);
+	private readonly IServiceScopeFactory scopes;
+	private readonly IMessageCodec<TMessage> codec;
+	private readonly IMessageDeliveryPolicy<TMessage> policy;
+	private readonly IOptions<KafkaOptions> kafkaOptions;
+	private readonly IOptions<KafkaSubscriptionOptions> subscriptionOptions;
+	private readonly TimeProvider clock;
+	private readonly ILogger<KafkaConsumerService<TMessage>> logger;
+
+	public KafkaConsumerService(IServiceScopeFactory scopes, IMessageCodec<TMessage> codec,
+		IMessageDeliveryPolicy<TMessage> policy, IOptions<KafkaOptions> kafkaOptions,
+		IOptions<KafkaSubscriptionOptions> subscriptionOptions, TimeProvider clock,
+		ILogger<KafkaConsumerService<TMessage>> logger)
+	{
+		this.scopes = scopes;
+		this.codec = codec;
+		this.policy = policy;
+		this.kafkaOptions = kafkaOptions;
+		this.subscriptionOptions = subscriptionOptions;
+		this.clock = clock;
+		this.logger = logger;
+		if (!subscriptionOptions.Value.HasValidProcessingPolicy() || !subscriptionOptions.Value.HasValidGroup(string.Empty))
+		{
+			throw new InvalidOperationException("Kafka subscriptions require a valid topic, group and bounded processing policy.");
+		}
+	}
+
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
 		var settings = kafkaOptions.Value;
 		var subscription = subscriptionOptions.Value;
-		if (!subscription.HasValidProcessingPolicy() || !subscription.HasValidGroup(string.Empty))
-		{
-			throw new InvalidOperationException("Kafka subscriptions require bounded processing attempts, timeouts and retry delays.");
-		}
 
-		var blocked = new Dictionary<TopicPartition, long>();
+		Dictionary<TopicPartition, long> blocked = [];
+		ConcurrentDictionary<TopicPartition, DateTimeOffset?> observedPartitions = new();
 		var assignmentVersion = 0L;
 		TopicPartition? activePartition = null;
-		var delivery = new KafkaDeliveryProcessor<TMessage>(scopes, settings.MaximumMessageBytes, codec, policy, subscription, clock, logger);
+		KafkaDeliveryProcessor<TMessage> delivery = new(scopes, settings.MaximumMessageBytes, codec, policy, subscription, clock, logger);
 		void ForgetAssignments(IEnumerable<TopicPartitionOffset> partitions)
 		{
 			foreach (var partition in partitions)
@@ -33,7 +58,8 @@ public sealed class KafkaConsumerService<TMessage>(IServiceScopeFactory scopes,
 					assignmentVersion = checked(assignmentVersion + 1);
 				}
 
-				blocked.Remove(partition.TopicPartition);
+				_ = blocked.Remove(partition.TopicPartition);
+				_ = observedPartitions.TryRemove(partition.TopicPartition, out _);
 			}
 		}
 
@@ -46,20 +72,28 @@ public sealed class KafkaConsumerService<TMessage>(IServiceScopeFactory scopes,
 			SaslPassword = settings.Password,
 			SslCaLocation = settings.SslCaLocation,
 			GroupId = subscription.Group,
-			EnableAutoCommit = false,
+			EnableAutoCommit = true,
+			AutoCommitIntervalMs = 5000,
 			EnableAutoOffsetStore = false,
 			AllowAutoCreateTopics = false,
 			AutoOffsetReset = AutoOffsetReset.Error,
 			MaxPollIntervalMs = checked((int)(subscription.ProcessingBudget.TotalMilliseconds + 60000)),
 			FetchMaxBytes = settings.MaximumMessageBytes,
 			IsolationLevel = IsolationLevel.ReadCommitted,
+		}).SetPartitionsAssignedHandler((_, partitions) =>
+		{
+			foreach (var partition in partitions)
+			{
+				observedPartitions.TryAdd(partition, null);
+			}
 		}).SetPartitionsRevokedHandler((_, partitions) => ForgetAssignments(partitions))
 			.SetPartitionsLostHandler((_, partitions) => ForgetAssignments(partitions));
 		using var consumer = builder.Build();
 		consumer.Subscribe(subscription.Topic);
 		Exception? primaryFailure = null;
-		var nextTelemetry = DateTimeOffset.MinValue;
-		var telemetryCursor = 0;
+		using var telemetryCancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+		var telemetryTask = Task.Run(() => ObserveAsync(subscription, settings, observedPartitions, telemetryCancellation.Token),
+			CancellationToken.None);
 		try
 		{
 			while (!stoppingToken.IsCancellationRequested)
@@ -68,12 +102,6 @@ public sealed class KafkaConsumerService<TMessage>(IServiceScopeFactory scopes,
 
 				KafkaRetryBackoff.ResumeUnblocked(consumer, blocked);
 				var record = consumer.Consume(KafkaRetryBackoff.PollInterval);
-				if (clock.GetUtcNow() >= nextTelemetry)
-				{
-					telemetryCursor = await ObserveAsync(consumer, record, subscription, telemetryCursor, stoppingToken);
-					nextTelemetry = clock.GetUtcNow() + TimeSpan.FromSeconds(5);
-				}
-
 				if (record is null)
 				{
 					await Task.Yield();
@@ -81,10 +109,14 @@ public sealed class KafkaConsumerService<TMessage>(IServiceScopeFactory scopes,
 				}
 
 				activePartition = record.TopicPartition;
+				DateTimeOffset? messageAt = record.Message.Timestamp.Type != TimestampType.NotAvailable
+					? new DateTimeOffset(record.Message.Timestamp.UtcDateTime, TimeSpan.Zero)
+					: null;
+				observedPartitions[record.TopicPartition] = messageAt;
 				await using (var scope = scopes.CreateAsyncScope())
 				{
 					var quarantine = scope.ServiceProvider.GetRequiredService<IMessageQuarantine>();
-					var positions = new[] { new MessagePartition(record.Topic, record.Partition.Value) };
+					MessagePartition[] positions = [new MessagePartition(record.Topic, record.Partition.Value)];
 					if ((await quarantine.ReadBlockedAsync(subscription.Group, positions, stoppingToken)).Count > 0)
 					{
 						blocked[record.TopicPartition] = record.Offset.Value;
@@ -94,20 +126,22 @@ public sealed class KafkaConsumerService<TMessage>(IServiceScopeFactory scopes,
 				}
 
 				var recordAssignment = assignmentVersion;
-				bool OwnsRecord() => recordAssignment == assignmentVersion && consumer.Assignment.Contains(record.TopicPartition);
+				bool OwnsRecord()
+				{
+					return recordAssignment == assignmentVersion && consumer.Assignment.Contains(record.TopicPartition);
+				}
+
 				var outcome = await delivery.ProcessAsync(record, consumer, blocked, OwnsRecord, stoppingToken);
 				if (outcome == KafkaDeliveryOutcome.OwnershipLost || !OwnsRecord())
 				{
-					logger.LogInformation("Kafka delivery released after rebalance at {Topic}/{Partition}/{Offset}",
-						record.Topic, record.Partition.Value, record.Offset.Value);
+					MessagingLog.DeliveryReleasedAfterRebalance(logger, record.Topic, record.Partition.Value, record.Offset.Value);
 					continue;
 				}
 
 				if (outcome is not (KafkaDeliveryOutcome.Completed or KafkaDeliveryOutcome.Filtered))
 				{
 					await QuarantineAsync(record, KafkaDeliveryProcessor<TMessage>.Reason(outcome), stoppingToken);
-					logger.LogWarning("Kafka delivery ended as {Outcome} at {Topic}/{Partition}/{Offset}",
-						outcome, record.Topic, record.Partition.Value, record.Offset.Value);
+					MessagingLog.DeliveryEnded(logger, outcome, record.Topic, record.Partition.Value, record.Offset.Value);
 					if (subscription.RequiresContinuity)
 					{
 						blocked[record.TopicPartition] = record.Offset.Value;
@@ -117,18 +151,17 @@ public sealed class KafkaConsumerService<TMessage>(IServiceScopeFactory scopes,
 				}
 
 				stoppingToken.ThrowIfCancellationRequested();
-				consumer.Commit(record);
+				consumer.StoreOffset(record);
 				if (outcome is KafkaDeliveryOutcome.Completed or KafkaDeliveryOutcome.Filtered)
 				{
-					logger.LogDebug("Kafka delivery ended as {Outcome} at {Topic}/{Partition}/{Offset}",
-						outcome, record.Topic, record.Partition.Value, record.Offset.Value);
+					MessagingLog.DeliveryEnded(logger, outcome, record.Topic, record.Partition.Value, record.Offset.Value);
 				}
 			}
 		}
 		catch (OperationCanceledException exception) when (stoppingToken.IsCancellationRequested)
 		{
 			primaryFailure = exception;
-			logger.LogDebug("Kafka consumer stopped for group {Group}", subscription.Group);
+			MessagingLog.ConsumerStopped(logger, subscription.Group);
 		}
 		catch (Exception exception)
 		{
@@ -137,13 +170,26 @@ public sealed class KafkaConsumerService<TMessage>(IServiceScopeFactory scopes,
 		}
 		finally
 		{
+			telemetryCancellation.Cancel();
+			try
+			{
+				await telemetryTask;
+			}
+			catch (OperationCanceledException) when (telemetryCancellation.IsCancellationRequested)
+			{
+			}
+			catch (Exception failure)
+			{
+				MessagingLog.ConsumerTelemetryStopped(logger, KafkaFailureDiagnostics.Describe(failure));
+			}
+
 			try
 			{
 				consumer.Close();
 			}
 			catch (KafkaException exception) when (primaryFailure is not null)
 			{
-				logger.LogWarning("Kafka consumer cleanup failed with {ErrorCode}; the original failure is retained", exception.Error.Code);
+				MessagingLog.ConsumerCleanupFailed(logger, exception.Error.Code);
 			}
 		}
 	}
@@ -161,65 +207,94 @@ public sealed class KafkaConsumerService<TMessage>(IServiceScopeFactory scopes,
 
 		await using var scope = scopes.CreateAsyncScope();
 		var quarantine = scope.ServiceProvider.GetRequiredService<IMessageQuarantine>();
-		var positions = blocked.Select(value => new MessagePartition(value.Key.Topic, value.Key.Partition.Value)).ToArray();
+		MessagePartition[] positions = [.. blocked.Select(value => new MessagePartition(value.Key.Topic, value.Key.Partition.Value))];
 		var unresolved = await quarantine.ReadBlockedAsync(subscription.Group, positions, token);
-		var assigned = consumer.Assignment.ToHashSet();
-		var unresolvedPartitions = unresolved.Select(row => new TopicPartition(row.Topic, new Partition(row.Partition))).ToHashSet();
+		HashSet<TopicPartition> assigned = [.. consumer.Assignment];
+		HashSet<TopicPartition> unresolvedPartitions = [.. unresolved.Select(row => new TopicPartition(row.Topic, new Partition(row.Partition)))];
 		foreach (var partition in blocked.Keys.ToArray())
 		{
 			if (!unresolvedPartitions.Contains(partition) && assigned.Contains(partition))
 			{
 				consumer.Seek(new TopicPartitionOffset(partition, new Offset(blocked[partition])));
-				blocked.Remove(partition);
+				_ = blocked.Remove(partition);
 			}
 		}
 	}
 
-	private async ValueTask<int> ObserveAsync(IConsumer<string, string> consumer, ConsumeResult<string, string>? record,
-		KafkaSubscriptionOptions subscription, int cursor, CancellationToken token)
+	private async Task ObserveAsync(KafkaSubscriptionOptions subscription, KafkaOptions settings,
+		ConcurrentDictionary<TopicPartition, DateTimeOffset?> observedPartitions, CancellationToken token)
 	{
-		try
+		await using var operation = scopes.CreateAsyncScope();
+		var telemetry = operation.ServiceProvider.GetService<IMessageConsumerTelemetry>();
+		if (telemetry is null)
 		{
-			var assigned = consumer.Assignment.OrderBy(value => value.Topic, StringComparer.Ordinal).ThenBy(value => value.Partition.Value).ToArray();
-			if (assigned.Length == 0)
-			{
-				return 0;
-			}
+			return;
+		}
 
-			var selected = assigned.Skip(cursor).Take(16).ToArray();
-			var committed = consumer.Committed(selected, TimeSpan.FromSeconds(2));
-			await using var operation = scopes.CreateAsyncScope();
-			var telemetry = operation.ServiceProvider.GetService<IMessageConsumerTelemetry>();
-			if (telemetry is null)
+		using var admin = new AdminClientBuilder(new AdminClientConfig
+		{
+			BootstrapServers = settings.BootstrapServers,
+			SecurityProtocol = settings.SecurityProtocol,
+			SaslMechanism = settings.SaslMechanism,
+			SaslUsername = settings.Username,
+			SaslPassword = settings.Password,
+			SslCaLocation = settings.SslCaLocation,
+		}).Build();
+		var cursor = 0;
+		while (!token.IsCancellationRequested)
+		{
+			try
 			{
-				return 0;
-			}
-
-			foreach (var offset in committed)
-			{
-				token.ThrowIfCancellationRequested();
-				if (offset.Offset.Value < 0)
+				TopicPartition[] assigned = [.. observedPartitions.Keys.OrderBy(value => value.Topic, StringComparer.Ordinal).ThenBy(value => value.Partition.Value)];
+				if (assigned.Length > 0)
 				{
-					continue;
-				}
+					TopicPartition[] selected = [.. assigned.Skip(cursor).Take(MaximumTelemetryPartitionsPerPoll)];
+					var groupOffsets = await admin.ListConsumerGroupOffsetsAsync(
+						[new ConsumerGroupTopicPartitions(subscription.Group, [.. selected])],
+						new ListConsumerGroupOffsetsOptions { RequestTimeout = telemetryRequestTimeout }).WaitAsync(token);
+					var committed = groupOffsets.Single().Partitions.Where(value => !value.Error.IsError)
+						.ToDictionary(value => value.TopicPartition, value => value.Offset.Value);
+					var earliestTask = admin.ListOffsetsAsync(selected.Select(partition =>
+						new TopicPartitionOffsetSpec { TopicPartition = partition, OffsetSpec = OffsetSpec.Earliest() }),
+						new ListOffsetsOptions { RequestTimeout = telemetryRequestTimeout }).WaitAsync(token);
+					var latestTask = admin.ListOffsetsAsync(selected.Select(partition =>
+						new TopicPartitionOffsetSpec { TopicPartition = partition, OffsetSpec = OffsetSpec.Latest() }),
+						new ListOffsetsOptions { RequestTimeout = telemetryRequestTimeout }).WaitAsync(token);
+					_ = await Task.WhenAll(earliestTask, latestTask);
+					var earliestOffsets = earliestTask.Result.ResultInfos.Where(value => !value.TopicPartitionOffsetError.Error.IsError)
+						.ToDictionary(value => value.TopicPartitionOffsetError.TopicPartition,
+							value => value.TopicPartitionOffsetError.Offset.Value);
+					var latestOffsets = latestTask.Result.ResultInfos.Where(value => !value.TopicPartitionOffsetError.Error.IsError)
+						.ToDictionary(value => value.TopicPartitionOffsetError.TopicPartition,
+							value => value.TopicPartitionOffsetError.Offset.Value);
+					foreach (var partition in selected)
+					{
+						if (!committed.TryGetValue(partition, out var committedOffset) || committedOffset < 0 ||
+							!earliestOffsets.TryGetValue(partition, out var earliestOffset) ||
+							!latestOffsets.TryGetValue(partition, out var latestOffset))
+						{
+							continue;
+						}
 
-				var watermarks = consumer.QueryWatermarkOffsets(offset.TopicPartition, TimeSpan.FromSeconds(2));
-				var messageAt = record is not null && record.TopicPartition.Equals(offset.TopicPartition) && record.Offset.Equals(offset.Offset) &&
-					record.Message.Timestamp.Type != TimestampType.NotAvailable ? new DateTimeOffset(record.Message.Timestamp.UtcDateTime, TimeSpan.Zero) : (DateTimeOffset?)null;
-				await telemetry.ObserveAsync(new ConsumerPartitionObservation(subscription.Name, offset.Topic, subscription.Group, offset.Partition.Value,
-					clock.GetUtcNow(), offset.Offset.Value, watermarks.Low.Value, watermarks.High.Value, messageAt), subscription, token);
+						_ = observedPartitions.TryGetValue(partition, out var messageAt);
+						await telemetry.ObserveAsync(new ConsumerPartitionObservation(subscription.Name, partition.Topic,
+							subscription.Group, partition.Partition.Value, clock.GetUtcNow(), committedOffset,
+							earliestOffset, latestOffset, messageAt), subscription, token);
+					}
+
+					cursor = cursor + selected.Length < assigned.Length ? cursor + selected.Length : 0;
+				}
+			}
+			catch (OperationCanceledException) when (token.IsCancellationRequested)
+			{
+				throw;
+			}
+			catch (Exception failure)
+			{
+				MessagingLog.ConsumerSliObservationUnavailable(logger, KafkaFailureDiagnostics.Describe(failure));
 			}
 
-			return cursor + selected.Length < assigned.Length ? cursor + selected.Length : 0;
-		}
-		catch (OperationCanceledException) when (token.IsCancellationRequested)
-		{
-			throw;
-		}
-		catch (Exception failure)
-		{
-			logger.LogWarning("Consumer SLI observation unavailable ({FailureType})", failure.GetType().Name);
-			return 0;
+			await Task.Delay(telemetryInterval, token);
 		}
 	}
 

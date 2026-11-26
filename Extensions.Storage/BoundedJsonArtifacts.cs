@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using Extensions.Domain.Primitives;
 using Extensions.Domain.Exceptions;
+using Extensions.Domain.Primitives;
 
 namespace Extensions.Storage;
 
@@ -21,7 +21,7 @@ public static class BoundedJsonArtifacts
 		}
 
 		await using var source = await store.OpenReadAsync(artifact, token);
-		using var buffer = new MemoryStream();
+		using MemoryStream buffer = new();
 		var block = new byte[65536];
 		int count;
 		while ((count = await source.ReadAsync(block, token)) > 0)

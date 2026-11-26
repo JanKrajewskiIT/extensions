@@ -45,7 +45,7 @@ public sealed class JobExecution<TJob>(TJob initial, ScopedJobOperation<IJobPers
 		}
 		finally
 		{
-			gate.Release();
+			_ = gate.Release();
 		}
 	}
 
@@ -95,7 +95,7 @@ public sealed class JobExecution<TJob>(TJob initial, ScopedJobOperation<IJobPers
 		}
 		finally
 		{
-			gate.Release();
+			_ = gate.Release();
 		}
 	}
 

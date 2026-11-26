@@ -9,7 +9,7 @@ internal static class HttpExceptionResponses
 	internal static async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception,
 		IHttpExceptionMapper mapper, ILogger logger)
 	{
-		if (context.Response.HasStarted || exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested)
+		if (context.Response.HasStarted || (exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested))
 		{
 			return false;
 		}
@@ -24,9 +24,9 @@ internal static class HttpExceptionResponses
 		var correlation = HttpCorrelation.GetOrCreate(context);
 		var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
 		var level = failure.Status >= 500 || failure.Code == "operation.conflict" ? LogLevel.Error : LogLevel.Warning;
-		logger.Log(level, new EventId(1001, "ApiRequestFailed"),
-			"API request failed: HTTP {StatusCode}, code {FailureCode}, correlation {CorrelationId}, request {RequestId}, route {Route}",
-			failure.Status, HttpProblemResponses.SafeCode(failure.Code, "operation.failed"), correlation, context.TraceIdentifier, route);
+		InfrastructureLog.ApiRequestFailed(logger, level, failure.Status,
+			HttpProblemResponses.SafeCode(failure.Code, "operation.failed"),
+			Extensions.Domain.Exceptions.FailureDiagnostics.Describe(exception), correlation, context.TraceIdentifier, route);
 		await response.ExecuteAsync(context);
 		return true;
 	}

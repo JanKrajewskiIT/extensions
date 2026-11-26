@@ -3,24 +3,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Extensions.Jobs;
 
-public sealed class SharedWorkBudgets<TRequest, TAllocation> : IWorkAdmission<TRequest> where TAllocation : class, IWorkAllocation
+public sealed class SharedWorkBudgets<TRequest, TAllocation>(ScopedJobOperation<IWorkBudgetStore<TRequest, TAllocation>> stores, TimeProvider clock, ILogger logger) : IWorkAdmission<TRequest> where TAllocation : class, IWorkAllocation
 {
-	private readonly ScopedJobOperation<IWorkBudgetStore<TRequest, TAllocation>> stores;
+	private readonly ScopedJobOperation<IWorkBudgetStore<TRequest, TAllocation>> stores = stores;
 
-	private readonly TimeProvider clock;
+	private TimeProvider Clock { get; } = clock;
 
-	private readonly ILogger logger;
-
-	public SharedWorkBudgets(ScopedJobOperation<IWorkBudgetStore<TRequest, TAllocation>> stores, TimeProvider clock, ILogger logger)
-	{
-		this.stores = stores;
-		this.clock = clock;
-		this.logger = logger;
-	}
-
-	private TimeProvider Clock => clock;
-
-	private ILogger Logger => logger;
+	private ILogger Logger { get; } = logger;
 
 	public async ValueTask<IWorkReservation> ReserveAsync(TRequest request, CancellationToken token)
 	{
@@ -69,7 +58,7 @@ public sealed class SharedWorkBudgets<TRequest, TAllocation> : IWorkAdmission<TR
 		public async ValueTask TakeAsync(WorkAttemptKind kind, CancellationToken token)
 		{
 			Token.ThrowIfCancellationRequested();
-			DomainGuard.Defined(kind, nameof(kind));
+			_ = DomainGuard.Defined(kind, nameof(kind));
 			using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, Token);
 			await owner.stores.RunAsync((store, operation) => store.TakeAsync(allocation, operation), cancellation.Token);
 		}
@@ -78,15 +67,15 @@ public sealed class SharedWorkBudgets<TRequest, TAllocation> : IWorkAdmission<TR
 		{
 			lock (sync)
 			{
-				pending.RemoveWhere(value => value.IsCompleted);
+				_ = pending.RemoveWhere(value => value.IsCompleted);
 				if (pending.Count >= 512)
 				{
 					requiresResolution = true;
-					owner.Logger.LogError("Work {ReservationId} exceeded its outstanding operation budget and requires resolution", allocation.Id);
+					JobsLog.WorkBudgetRequiresResolution(owner.Logger, allocation.Id);
 					return;
 				}
 
-				pending.Add(work);
+				_ = pending.Add(work);
 			}
 		}
 
@@ -98,7 +87,7 @@ public sealed class SharedWorkBudgets<TRequest, TAllocation> : IWorkAdmission<TR
 			}
 			catch (Exception secondary)
 			{
-				owner.Logger.LogWarning("Work cancellation cleanup failed ({FailureType}); settlement continues", secondary.GetType().Name);
+				JobsLog.WorkCancellationCleanupFailed(owner.Logger, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(secondary));
 			}
 		}
 
@@ -114,7 +103,7 @@ public sealed class SharedWorkBudgets<TRequest, TAllocation> : IWorkAdmission<TR
 				await StopAsync();
 				if (requiresResolution)
 				{
-					owner.Logger.LogError("Work {ReservationId} requires explicit resolution of untracked work", allocation.Id);
+					JobsLog.WorkRequiresResolution(owner.Logger, allocation.Id);
 					return;
 				}
 
@@ -122,7 +111,7 @@ public sealed class SharedWorkBudgets<TRequest, TAllocation> : IWorkAdmission<TR
 			}
 			catch (Exception secondary)
 			{
-				owner.Logger.LogError("Work reservation {ReservationId} requires settlement ({FailureType})", allocation.Id, secondary.GetType().Name);
+				JobsLog.WorkSettlementFailed(owner.Logger, allocation.Id, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(secondary));
 			}
 			finally
 			{
@@ -157,7 +146,7 @@ public sealed class SharedWorkBudgets<TRequest, TAllocation> : IWorkAdmission<TR
 				}
 				catch (Exception failure)
 				{
-					owner.Logger.LogWarning("Outstanding work {ReservationId} ended with {FailureType}", allocation.Id, failure.GetType().Name);
+					JobsLog.OutstandingWorkFailed(owner.Logger, allocation.Id, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(failure));
 				}
 			}
 		}

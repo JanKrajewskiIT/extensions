@@ -57,13 +57,12 @@ public sealed class ObservedMutationAuditOperation : IMutationAuditOperation
 	{
 		try
 		{
-			using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10), clock);
+			using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10), clock);
 			await record(outcome, deadline.Token);
 		}
 		catch (Exception secondary)
 		{
-			logger.LogError("API result audit failed for {OperationId} ({FailureType}); committed mutation evidence is retained",
-				operationId, secondary.GetType().Name);
+			InfrastructureLog.ApiResultAuditFailed(logger, operationId, Extensions.Domain.Exceptions.FailureDiagnostics.Describe(secondary));
 		}
 	}
 }

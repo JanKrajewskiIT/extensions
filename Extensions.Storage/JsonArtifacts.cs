@@ -17,7 +17,7 @@ public static class JsonArtifacts
 		ArgumentNullException.ThrowIfNull(store);
 		ArgumentNullException.ThrowIfNull(dependencies);
 		var bytes = Encoding.UTF8.GetBytes(PayloadSerializer.Serialize(value));
-		await using var content = new MemoryStream(bytes, writable: false);
+		await using MemoryStream content = new(bytes, writable: false);
 		var artifact = await store.WriteImmutableAsync(new ArtifactWriteRequest(key, "application/json", bytes.Length,
 			new ContentHash(Convert.ToHexString(SHA256.HashData(bytes))), retention, entitlement), content, cancellationToken);
 		await dependencies.RecordAsync(artifact, Encoding.UTF8.GetString(bytes), cancellationToken);
@@ -35,11 +35,8 @@ public static class JsonArtifacts
 		var value = await JsonSerializer.DeserializeAsync<T>(content, PayloadSerializer.Options, cancellationToken)
 			?? throw new JsonException("The artifact payload is null.");
 		var remainder = new byte[1];
-		if (await content.ReadAsync(remainder, cancellationToken) != 0)
-		{
-			throw new InvalidDataException("An artifact contains trailing data.");
-		}
-
-		return value;
+		return await content.ReadAsync(remainder, cancellationToken) != 0
+			? throw new InvalidDataException("An artifact contains trailing data.")
+			: value;
 	}
 }

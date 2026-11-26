@@ -34,7 +34,7 @@ public sealed class TransactionalReadSet<TIdentity>(int maximum, TimeProvider cl
 	public void RememberEarliest(TIdentity identity, DatabaseReadObservation observation)
 	{
 		ArgumentNullException.ThrowIfNull(observation);
-		observations.TryGetValue(identity, out var prior);
+		_ = observations.TryGetValue(identity, out var prior);
 		if (prior is null && observations.Count >= capacity)
 		{
 			throw capacityError();
@@ -63,7 +63,7 @@ public sealed class TransactionalReadSet<TIdentity>(int maximum, TimeProvider cl
 			return;
 		}
 
-		var current = new NpgsqlConnectionStringBuilder(context.Database.GetConnectionString());
+		NpgsqlConnectionStringBuilder current = [with(context.Database.GetConnectionString())];
 		foreach (var observation in observations.Values.OrderBy(value => value.Order, OrderComparer.Instance))
 		{
 			if (!new NpgsqlConnectionStringBuilder(observation.Connection).EquivalentTo(current))

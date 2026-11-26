@@ -11,7 +11,7 @@ internal static class KafkaRetryBackoff
 	{
 		var upper = Math.Min(settings.RetryMaximumDelay.TotalMilliseconds,
 			settings.RetryInitialDelay.TotalMilliseconds * Math.Pow(2, failedAttempt - 1));
-		return TimeSpan.FromMilliseconds(upper * (0.5 + Random.Shared.NextDouble() * 0.5));
+		return TimeSpan.FromMilliseconds(upper * (0.5 + (Random.Shared.NextDouble() * 0.5)));
 	}
 
 	public static bool Wait(IConsumer<string, string> consumer, IReadOnlyDictionary<TopicPartition, long> blocked,
@@ -62,14 +62,14 @@ internal static class KafkaRetryBackoff
 			}
 			catch (KafkaException exception) when (primaryFailure is not null)
 			{
-				logger.LogWarning("Kafka retry pause cleanup failed with {ErrorCode}; the original failure is retained", exception.Error.Code);
+				MessagingLog.RetryPauseCleanupFailed(logger, exception.Error.Code);
 			}
 		}
 	}
 
 	public static void ResumeUnblocked(IConsumer<string, string> consumer, IReadOnlyDictionary<TopicPartition, long> blocked)
 	{
-		var resumable = consumer.Assignment.Where(partition => !blocked.ContainsKey(partition)).ToArray();
+		TopicPartition[] resumable = [.. consumer.Assignment.Where(partition => !blocked.ContainsKey(partition))];
 		if (resumable.Length > 0)
 		{
 			consumer.Resume(resumable);

@@ -32,7 +32,7 @@ public sealed class KafkaDependencyHealthCheck(IOptions<KafkaOptions> options,
 			}
 		}
 		catch (Exception exception) when (exception is not OperationCanceledException ||
-			failureResult is not null && !cancellationToken.IsCancellationRequested)
+			(failureResult is not null && !cancellationToken.IsCancellationRequested))
 		{
 			return failureResult?.Invoke(exception)
 				?? HealthCheckResult.Unhealthy("Kafka authentication or metadata request failed.");

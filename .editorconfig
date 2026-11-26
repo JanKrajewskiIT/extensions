@@ -1,0 +1,358 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{json,yml,yaml,slnx,csproj,props,targets,config}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+indent_style = tab
+indent_size = 4
+tab_width = 4
+end_of_line = crlf
+max_line_length = 120
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_new_line_before_members_in_object_initializers = true
+csharp_new_line_before_members_in_anonymous_types = true
+csharp_new_line_between_query_expression_clauses = true
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true
+csharp_preserve_single_line_statements = false
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+
+csharp_style_namespace_declarations = file_scoped
+csharp_using_directive_placement = outside_namespace
+csharp_prefer_braces = true
+csharp_style_var_for_built_in_types = true
+csharp_style_var_when_type_is_apparent = true
+csharp_style_var_elsewhere = true
+csharp_style_expression_bodied_methods = false
+csharp_style_expression_bodied_constructors = false
+csharp_style_expression_bodied_local_functions = false
+csharp_style_expression_bodied_properties = true
+csharp_style_expression_bodied_accessors = true
+csharp_style_expression_bodied_lambdas = true
+csharp_style_prefer_primary_constructors = true:warning
+csharp_style_prefer_collection_expression = when_types_exactly_match:warning
+csharp_style_prefer_switch_expression = true:warning
+csharp_style_prefer_pattern_matching = true:warning
+csharp_style_prefer_not_pattern = true:warning
+csharp_prefer_simple_using_statement = true:warning
+csharp_style_prefer_null_check_over_type_check = true:warning
+dotnet_style_prefer_conditional_expression_over_return = false:suggestion
+dotnet_style_prefer_conditional_expression_over_assignment = false:suggestion
+dotnet_style_require_accessibility_modifiers = for_non_interface_members
+dotnet_style_readonly_field = true
+dotnet_style_namespace_match_folder = true
+
+dotnet_style_allow_multiple_blank_lines_experimental = false
+dotnet_style_allow_statement_immediately_after_block_experimental = false
+csharp_style_allow_embedded_statements_on_same_line_experimental = false
+csharp_style_allow_blank_lines_between_consecutive_braces_experimental = false
+csharp_style_allow_blank_line_after_colon_in_constructor_initializer_experimental = false
+
+dotnet_diagnostic.IDE0005.severity = warning
+dotnet_diagnostic.IDE0007.severity = warning
+dotnet_diagnostic.IDE0011.severity = warning
+dotnet_diagnostic.IDE0036.severity = warning
+dotnet_diagnostic.IDE0040.severity = warning
+dotnet_diagnostic.IDE0044.severity = warning
+dotnet_diagnostic.IDE0041.severity = warning
+dotnet_diagnostic.IDE0063.severity = warning
+dotnet_diagnostic.IDE0066.severity = warning
+dotnet_diagnostic.IDE0078.severity = warning
+dotnet_diagnostic.IDE0083.severity = warning
+dotnet_diagnostic.IDE0300.severity = warning
+dotnet_diagnostic.IDE0301.severity = warning
+dotnet_diagnostic.IDE0302.severity = warning
+dotnet_diagnostic.IDE0303.severity = warning
+dotnet_diagnostic.IDE0304.severity = warning
+dotnet_diagnostic.IDE0305.severity = warning
+dotnet_diagnostic.IDE0306.severity = warning
+
+dotnet_diagnostic.CA1031.severity = warning
+dotnet_diagnostic.CA1305.severity = warning
+dotnet_diagnostic.CA1307.severity = warning
+dotnet_diagnostic.CA1309.severity = warning
+dotnet_diagnostic.CA1310.severity = warning
+dotnet_diagnostic.CA1510.severity = warning
+dotnet_diagnostic.CA1511.severity = warning
+dotnet_diagnostic.CA1512.severity = warning
+dotnet_diagnostic.CA1513.severity = warning
+dotnet_diagnostic.CA1822.severity = warning
+dotnet_diagnostic.CA1848.severity = warning
+dotnet_diagnostic.CA1851.severity = warning
+dotnet_diagnostic.CA1854.severity = warning
+dotnet_diagnostic.CA1859.severity = warning
+dotnet_diagnostic.CA1861.severity = warning
+dotnet_diagnostic.CA2000.severity = warning
+dotnet_code_quality.CA2000.dispose_ownership_transfer_at_constructor = true
+dotnet_diagnostic.CA2012.severity = warning
+dotnet_diagnostic.CA2016.severity = warning
+dotnet_diagnostic.CA2200.severity = warning
+dotnet_diagnostic.CA2213.severity = warning
+dotnet_diagnostic.IDE0055.severity = warning
+dotnet_diagnostic.IDE0065.severity = warning
+dotnet_diagnostic.IDE0130.severity = warning
+dotnet_diagnostic.IDE0161.severity = warning
+dotnet_diagnostic.IDE0290.severity = warning
+dotnet_diagnostic.IDE1006.severity = warning
+dotnet_diagnostic.IDE2000.severity = warning
+dotnet_diagnostic.IDE2001.severity = warning
+dotnet_diagnostic.IDE2002.severity = warning
+dotnet_diagnostic.IDE2003.severity = warning
+dotnet_diagnostic.IDE2004.severity = warning
+
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_symbols.types.applicable_kinds = class, struct, enum, delegate
+dotnet_naming_symbols.constants.applicable_kinds = field, local
+dotnet_naming_symbols.constants.required_modifiers = const
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private, private_protected
+dotnet_naming_symbols.members.applicable_kinds = property, method, event
+dotnet_naming_symbols.locals_and_parameters.applicable_kinds = parameter, local
+
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+dotnet_naming_style.camel_case.capitalization = camel_case
+dotnet_naming_style.i_prefix.required_prefix = I
+dotnet_naming_style.i_prefix.capitalization = pascal_case
+
+dotnet_naming_rule.interfaces_use_i_prefix.symbols = interfaces
+dotnet_naming_rule.interfaces_use_i_prefix.style = i_prefix
+dotnet_naming_rule.interfaces_use_i_prefix.severity = warning
+dotnet_naming_rule.types_use_pascal_case.symbols = types
+dotnet_naming_rule.types_use_pascal_case.style = pascal_case
+dotnet_naming_rule.types_use_pascal_case.severity = warning
+dotnet_naming_rule.constants_use_pascal_case.symbols = constants
+dotnet_naming_rule.constants_use_pascal_case.style = pascal_case
+dotnet_naming_rule.constants_use_pascal_case.severity = warning
+dotnet_naming_rule.private_fields_use_camel_case.symbols = private_fields
+dotnet_naming_rule.private_fields_use_camel_case.style = camel_case
+dotnet_naming_rule.private_fields_use_camel_case.severity = warning
+dotnet_naming_rule.members_use_pascal_case.symbols = members
+dotnet_naming_rule.members_use_pascal_case.style = pascal_case
+dotnet_naming_rule.members_use_pascal_case.severity = warning
+dotnet_naming_rule.locals_and_parameters_use_camel_case.symbols = locals_and_parameters
+dotnet_naming_rule.locals_and_parameters_use_camel_case.style = camel_case
+dotnet_naming_rule.locals_and_parameters_use_camel_case.severity = warning
+
+# Preserve opt-in StyleCop selection independently of the SDK's analysis mode.
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpacingRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.ReadabilityRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.OrderingRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.NamingRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.MaintainabilityRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.LayoutRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.DocumentationRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpecialRules.severity = none
+dotnet_diagnostic.SA0002.severity = warning
+
+# StyleCop.Analyzers: SA1503, SA1505, SA1507, SA1508 and SA1513 repeat IDE0011 and IDE2000-IDE2003, which stay authoritative.
+dotnet_diagnostic.SA1101.severity = none
+dotnet_diagnostic.SA1118.severity = none
+dotnet_diagnostic.SA1309.severity = none
+dotnet_diagnostic.SA1503.severity = none
+dotnet_diagnostic.SA1505.severity = none
+dotnet_diagnostic.SA1507.severity = none
+dotnet_diagnostic.SA1508.severity = none
+dotnet_diagnostic.SA1513.severity = none
+dotnet_diagnostic.SA1633.severity = none
+dotnet_diagnostic.SA1402.severity = warning
+dotnet_diagnostic.SA1649.severity = warning
+dotnet_diagnostic.SA1516.severity = warning
+dotnet_diagnostic.SA1201.severity = warning
+dotnet_diagnostic.SA1202.severity = warning
+dotnet_diagnostic.SA1204.severity = warning
+
+# Readability: no regions, trailing commas in multi-line initializers, attributes on their own line.
+dotnet_diagnostic.SA1124.severity = warning
+dotnet_diagnostic.SA1413.severity = warning
+dotnet_diagnostic.SA1134.severity = warning
+
+# StyleCop rules that add noise without improving readability; documentation is not mandated.
+dotnet_diagnostic.SA1122.severity = none
+dotnet_diagnostic.SA1214.severity = none
+dotnet_diagnostic.SA1407.severity = none
+dotnet_diagnostic.SA1408.severity = none
+dotnet_diagnostic.SA1600.severity = none
+dotnet_diagnostic.SA1601.severity = none
+dotnet_diagnostic.SA1602.severity = none
+dotnet_diagnostic.SA1604.severity = none
+dotnet_diagnostic.SA1605.severity = none
+dotnet_diagnostic.SA1606.severity = none
+dotnet_diagnostic.SA1611.severity = none
+dotnet_diagnostic.SA1615.severity = none
+dotnet_diagnostic.SA1618.severity = none
+dotnet_diagnostic.SA1623.severity = none
+dotnet_diagnostic.SA1629.severity = none
+dotnet_diagnostic.SA1642.severity = none
+
+
+# Initial v1 integration facts retain legacy CLR namespaces for type forwarding and schema continuity.
+[QuantCore.{Assets,MarketData,Intelligence,Analytics,Research,Portfolio,Trading,Governance}.IntegrationContracts/**/V1/*.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Persisted ingestion job data retains its Runtime CLR namespace through type forwarding.
+[modules/MarketData/QuantCore.MarketData/Infrastructure/Jobs/{SubmitBackfill,BackfillPageLink,DatasetCertificationContracts,MarketDataRefreshContracts}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Retained live job and admission data keeps its persisted Runtime CLR namespace.
+[modules/MarketData/QuantCore.MarketData/Infrastructure/Live/{LiveIngestionJobsContracts,LiveFeedRecoveryContracts,SourceObservationAdmissionContracts,SourceProjectionRecoveryContracts}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Existing ingestion payload/options CLR names are retained after owner/shared job extraction.
+[modules/{Fundamentals/QuantCore.Fundamentals/Application/RefreshFundamentalsCommand,Fundamentals/QuantCore.Fundamentals/Infrastructure/Providers/SecCompanyFactsOptions,Processing/QuantCore.Processing.Contracts/IntelligenceIngestionInput}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Stored split evidence and public policy/mapping names retain CLR compatibility.
+[modules/Fundamentals/QuantCore.Fundamentals/Application/{CompanySplitEvidenceContracts,CompanySplitSetupContracts,CompanySplitMapping,CompanySplitPolicy}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Corporate action transition contracts keep their Runtime CLR namespace through forwarding.
+[modules/Execution/QuantCore.Execution.Contracts/CorporateActionExecutionContracts.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Backtest report manifests retain their Runtime CLR namespace through forwarding.
+[modules/Backtesting/QuantCore.Backtesting.Contracts/BacktestReportManifest.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Broker reconciliation evidence retains its Runtime CLR namespace through forwarding.
+[modules/Brokers/QuantCore.Brokers.Contracts/{BrokerReconciliationState,ReconciledOrderPages,ReconciledOrderVersion,ReconciliationNotification}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Shared recurring host types keep their public CLR names while using host-supplied input materialization.
+[QuantCore.Persistence/{QuantCoreRecurringJobRuntime,RecurringJobScheduler,CreateRecurringSchedule,RecurringScheduleEditor,RecurringScheduleEditContracts}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Shared service-token issuance retains its public CLR name through forwarding.
+[QuantCore.Transport/ClientCredentialsTokenIssuer.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Extracted processing persistence and migration types retain their public CLR and EF history namespaces.
+[QuantCore.Persistence/{AcquisitionScheduleStore,AcquisitionScopeJournal,AcquisitionScopeRevision,ConsumerTelemetryStore,CurrentRecurringScheduleReader,DurableJob,DurableJobAcceptance,InitialProcessingMigration,IntelligenceIngestionJobAcceptance,JobAcceptanceSpec,JobAttemptHistory,JobAttemptHistoryReader,JobCommandConflictException,JobCreatedAtMigration,JobNotifications,JobProgressData,JobProgressReader,JobRunner,JobSubmission,MarketDataRefreshJobListMigration,OwnedJobQuery,OwnedJobReader,PostgresJobPersistence,PostgresJobProgressReporter,PreparedJobInput,ProcessingDbContext,ProcessingLineageJobInventoryReader,ProcessingProviderQuotaMinuteReservationsMigration,ProcessingRegistration,ProviderSetupJournal,QuantCoreJobCodec,QuantCoreJobEvents,QuantCoreRecurringEvents,QuantCoreRecurringScheduleCodec,RecurringOccurrenceLease,RecurringScheduleFenceMigration,RecurringScheduleStateMigration,RecurringScheduleStore,SharedWorkBudgetControl,SharedWorkBudgetControlContracts,WorkspaceJobPage,WorkExecution}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Audit mutation augmentation retains its Audit namespace after shared persistence extraction.
+[QuantCore.Persistence/ICommittedMutationAuditAugmentor.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Quota mappings, migrations and work-budget adapters keep their existing public/persisted identities.
+[QuantCore.Persistence/{ProviderQuotaControlMigration,ProviderQuotaModelBuilderExtensions,ProviderQuotaRow,ProviderQuotasMigration,QuantCoreWorkBudgetStore,SharedWorkBudgetContracts,SharedWorkBudgets}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Forwarded Assets job input and outcome contracts retain their Runtime CLR names.
+[modules/Assets/QuantCore.Assets.Contracts/{WatchlistEvaluationContracts,WatchlistEvaluationJobsContracts}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# The shared Assets mapping source keeps its catalog namespace in both owner assemblies.
+[QuantCore.Assets.Api/Infrastructure/AssetMappingBatchQueries.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Resource probes, diagnostics and explicit preflight retain their public CLR names.
+[QuantCore.Transport/{ObjectStoreDependencyHealthCheck,DatabaseDependencyHealthCheck,ResourceFailureDetails,ResourceFailureCategory,ResourcePreflight,ResourceReadinessException}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Immutable artifact metadata and recovery commands retain their persisted/public CLR names.
+[QuantCore.Persistence/{ArtifactLineageContracts,RecoverArtifactWrite}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Lineage inventory and retention data preserve public CLR names after owner extraction.
+[QuantCore.Persistence/DependencyLineageContracts.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+[QuantCore.Persistence/AcquisitionScheduleContracts.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Acquisition setup DTOs keep their public CLR names after owner extraction.
+[modules/MarketData/QuantCore.MarketData.Contracts/{AcquisitionScopeContracts,DataSourceSetupContracts,AcquisitionScheduleCoverage,AcquisitionScheduleBinding}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+[modules/MarketData/QuantCore.MarketData.Contracts/{DataSourceSetupDefinition,MarketProviderAccessEntry,MarketProviderAccessSnapshot,MarketProviderKind}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+[modules/Fundamentals/QuantCore.Fundamentals/Application/SecAcquisitionSetup.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Market read graphs retain CLR/JSON compatibility after owner extraction.
+[modules/MarketData/QuantCore.MarketData.Contracts/{WorkspaceChartRequest,WorkspaceChartPage,WorkspaceChartSummary,WorkspaceCandleEvidence,WorkspaceChartContinuity,WorkspaceCandleGap,WorkspaceCandleComparisonStatus,WorkspaceChartIndicatorContracts}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+[modules/MarketData/QuantCore.MarketData/Application/{MarketDatasetSnapshot,MarketPriceSnapshotContracts}.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+[QuantCore.Persistence/RegistryVersion.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+[modules/MarketData/QuantCore.MarketData/Infrastructure/Artifacts/ArtifactRetentionContracts.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
+# A *Contracts.cs or *Models.cs file groups the data-only types of one capability.
+[*{Contracts,Models}.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+# Dedicated contract projects group related API shapes by capability file.
+[modules/MarketData/QuantCore.MarketData.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/News/QuantCore.News.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/DataQuality/QuantCore.DataQuality.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/Indicators/QuantCore.Indicators.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/MarketEvents/QuantCore.MarketEvents.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/Replay/QuantCore.Replay.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/Features/QuantCore.Features.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/AIResearch/QuantCore.AIResearch.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/Experiments/QuantCore.Experiments.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/MarketRegimes/QuantCore.MarketRegimes.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/Portfolio/QuantCore.Portfolio.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/MachineLearning/QuantCore.MachineLearning.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none
+
+[modules/Strategies/QuantCore.Strategies.Contracts/*.cs]
+dotnet_diagnostic.SA1402.severity = none
+dotnet_diagnostic.SA1649.severity = none

@@ -14,14 +14,14 @@ public static class ObjectStoreProvisioning
 		ArgumentException.ThrowIfNullOrWhiteSpace(bucket);
 		try
 		{
-			await client.GetBucketVersioningAsync(new GetBucketVersioningRequest { BucketName = bucket }, cancellationToken);
+			_ = await client.GetBucketVersioningAsync(new GetBucketVersioningRequest { BucketName = bucket }, cancellationToken);
 		}
 		catch (AmazonS3Exception exception) when (exception.StatusCode == HttpStatusCode.NotFound && exception.ErrorCode == "NoSuchBucket")
 		{
-			await client.PutBucketAsync(new PutBucketRequest { BucketName = bucket, UseClientRegion = true }, cancellationToken);
+			_ = await client.PutBucketAsync(new PutBucketRequest { BucketName = bucket, UseClientRegion = true }, cancellationToken);
 		}
 
-		await client.PutBucketVersioningAsync(new PutBucketVersioningRequest
+		_ = await client.PutBucketVersioningAsync(new PutBucketVersioningRequest
 		{
 			BucketName = bucket,
 			VersioningConfig = new S3BucketVersioningConfig { Status = VersionStatus.Enabled },

@@ -10,7 +10,7 @@ public static class JsonLines
 	{
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumLineBytes);
 		var buffer = new byte[8192];
-		using var line = new MemoryStream();
+		using MemoryStream line = new();
 		int count;
 		while ((count = await stream.ReadAsync(buffer, cancellationToken)) != 0)
 		{

@@ -10,21 +10,24 @@ internal sealed class KafkaDeliveryProcessor<TMessage>(IServiceScopeFactory scop
 	IMessageCodec<TMessage> codec, IMessageDeliveryPolicy<TMessage> policy,
 	KafkaSubscriptionOptions settings, TimeProvider clock, ILogger logger) where TMessage : notnull
 {
-	public static string Reason(KafkaDeliveryOutcome outcome) => outcome switch
+	public static string Reason(KafkaDeliveryOutcome outcome)
 	{
-		KafkaDeliveryOutcome.Malformed => "messaging.malformed",
-		KafkaDeliveryOutcome.Rejected => "messaging.processing_rejected",
-		KafkaDeliveryOutcome.AttemptsExhausted => "messaging.processing_exhausted",
-		KafkaDeliveryOutcome.BudgetExhausted => "messaging.processing_budget_exhausted",
-		_ => throw new ArgumentOutOfRangeException(nameof(outcome)),
-	};
+		return outcome switch
+		{
+			KafkaDeliveryOutcome.Malformed => "messaging.malformed",
+			KafkaDeliveryOutcome.Rejected => "messaging.processing_rejected",
+			KafkaDeliveryOutcome.AttemptsExhausted => "messaging.processing_exhausted",
+			KafkaDeliveryOutcome.BudgetExhausted => "messaging.processing_budget_exhausted",
+			_ => throw new ArgumentOutOfRangeException(nameof(outcome)),
+		};
+	}
 
 	public async ValueTask<KafkaDeliveryOutcome> ProcessAsync(ConsumeResult<string, string> record, IConsumer<string, string> consumer,
 		IReadOnlyDictionary<TopicPartition, long> blocked, Func<bool> ownsRecord, CancellationToken stoppingToken)
 	{
 		var started = clock.GetTimestamp();
 		var processingBudget = settings.ProcessingBudget;
-		using var budget = new CancellationTokenSource(processingBudget, clock);
+		using CancellationTokenSource budget = new(processingBudget, clock);
 		using var operation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, budget.Token);
 		using var executionBudget = policy.BeginBudget(settings, operation.Token);
 		using var activity = MessageTrace.Start(record.Message.Headers);
@@ -49,8 +52,8 @@ internal sealed class KafkaDeliveryProcessor<TMessage>(IServiceScopeFactory scop
 			return KafkaDeliveryOutcome.Malformed;
 		}
 
-		if (!policy.Accepts(message, settings) || settings.MessageTypes.Length > 0 &&
-			!settings.MessageTypes.Contains(descriptor.MessageType, StringComparer.Ordinal))
+		if (!policy.Accepts(message, settings) || (settings.MessageTypes.Length > 0 &&
+			!settings.MessageTypes.Contains(descriptor.MessageType, StringComparer.Ordinal)))
 		{
 			return KafkaDeliveryOutcome.Filtered;
 		}
@@ -71,11 +74,10 @@ internal sealed class KafkaDeliveryProcessor<TMessage>(IServiceScopeFactory scop
 
 			try
 			{
-				logger.LogDebug("Kafka processing attempt {Attempt} started at {Topic}/{Partition}/{Offset}",
-					attempt, record.Topic, record.Partition.Value, record.Offset.Value);
-				using var timeout = new CancellationTokenSource(remaining < settings.ProcessingTimeout ? remaining : settings.ProcessingTimeout, clock);
+				MessagingLog.ProcessingAttemptStarted(logger, attempt, record.Topic, record.Partition.Value, record.Offset.Value);
+				using CancellationTokenSource timeout = new(remaining < settings.ProcessingTimeout ? remaining : settings.ProcessingTimeout, clock);
 				using var processing = CancellationTokenSource.CreateLinkedTokenSource(operation.Token, timeout.Token);
-				using var fence = new OperationWriteScope(new CancellationWriteFence("message-processing", processing.Token));
+				using OperationWriteScope fence = new(new CancellationWriteFence("message-processing", processing.Token));
 				processing.Token.ThrowIfCancellationRequested();
 				await executionBudget.TakeAttemptAsync(processing.Token);
 				await using var scope = scopes.CreateAsyncScope();
@@ -92,8 +94,8 @@ internal sealed class KafkaDeliveryProcessor<TMessage>(IServiceScopeFactory scop
 			}
 			catch (Exception exception)
 			{
-				logger.LogWarning("Kafka processing attempt {Attempt} failed with {FailureType} at {Topic}/{Partition}/{Offset}",
-					attempt, exception.GetType().Name, record.Topic, record.Partition.Value, record.Offset.Value);
+				MessagingLog.ProcessingAttemptFailed(logger, attempt, KafkaFailureDiagnostics.Describe(exception), record.Topic,
+					record.Partition.Value, record.Offset.Value);
 				if (policy.Classify(exception) is { } terminal)
 				{
 					return terminal;

@@ -41,12 +41,9 @@ public sealed class ReviewedConfigurationStore<TRow>(DbContext context) where TR
 		if (row is not null && expectedRevision == 0)
 		{
 			var existing = read(row);
-			if (proposalHash(existing) != stateHash(next))
-			{
-				throw new InvalidOperationException("The configuration command was reused with different content.");
-			}
-
-			return existing;
+			return proposalHash(existing) != stateHash(next)
+				? throw new InvalidOperationException("The configuration command was reused with different content.")
+				: existing;
 		}
 
 		if ((row is null ? 0 : revision(read(row))) != expectedRevision)
@@ -55,7 +52,7 @@ public sealed class ReviewedConfigurationStore<TRow>(DbContext context) where TR
 		}
 
 		await stage(next, row, token);
-		await storage.SaveChangesAsync(token);
+		_ = await storage.SaveChangesAsync(token);
 		await transaction.CommitAsync(token);
 		storage.ChangeTracker.Clear();
 		return next;

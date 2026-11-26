@@ -45,9 +45,9 @@ public sealed class ImmutableDocumentRegistry<TRow>(DbContext context, Func<TRow
 			return;
 		}
 
-		storage.Add(createRow(document));
+		_ = storage.Add(createRow(document));
 		await stageEffects(token);
-		await storage.SaveChangesAsync(token);
+		_ = await storage.SaveChangesAsync(token);
 	}
 
 	/// <summary>Reads a pinned local row, then invokes host admission and an optional frozen-view replacement.</summary>

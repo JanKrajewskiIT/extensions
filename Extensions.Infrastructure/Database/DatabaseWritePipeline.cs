@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Extensions.Infrastructure.Database;
 
-internal sealed class DatabaseWritePipeline
+internal static class DatabaseWritePipeline
 {
 	internal static void RequireSynchronousSave(DbContext context, DatabaseSavePlan plan)
 	{
@@ -12,7 +12,7 @@ internal sealed class DatabaseWritePipeline
 		}
 	}
 
-	internal async Task<int> SaveAsync(DbContext context, DatabaseSavePlan plan,
+	internal static async Task<int> SaveAsync(DbContext context, DatabaseSavePlan plan,
 		Func<bool, CancellationToken, Task<int>> persist, bool acceptAllChangesOnSuccess, CancellationToken token)
 	{
 		var fences = OperationWriteScope.For(context);

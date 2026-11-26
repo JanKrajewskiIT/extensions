@@ -6,7 +6,7 @@ public static class JobRows
 	{
 		var definition = details.Definition;
 		var creationTicks = definition.CreatedAt.UtcTicks;
-		var row = new JobRow
+		JobRow row = new()
 		{
 			Id = definition.Id,
 			CommandId = definition.CommandId,
@@ -16,7 +16,7 @@ public static class JobRows
 			IdempotencyKey = definition.IdempotencyKey,
 			ConcurrencyKey = definition.ConcurrencyKey,
 			OwnerSubject = definition.RequestedBy,
-			CreatedAt = new(creationTicks - creationTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero),
+			CreatedAt = new(creationTicks - (creationTicks % TimeSpan.TicksPerMicrosecond), TimeSpan.Zero),
 			Deadline = definition.Deadline,
 		};
 		Update(row, details, payload);

@@ -2,9 +2,9 @@ using System.Net;
 using System.Security.Cryptography;
 using Amazon.S3;
 using Amazon.S3.Model;
-using Microsoft.Extensions.Options;
-using Extensions.Domain.Primitives;
 using Extensions.Domain.Exceptions;
+using Extensions.Domain.Primitives;
+using Microsoft.Extensions.Options;
 
 namespace Extensions.Storage;
 
@@ -19,7 +19,7 @@ public sealed class S3ArtifactStore(IAmazonS3 client, IOptions<ObjectStoreOption
 	{
 		ValidateReference(artifact);
 
-		await RequestAsync(token => client.DeleteObjectAsync(new DeleteObjectRequest
+		_ = await RequestAsync(token => client.DeleteObjectAsync(new DeleteObjectRequest
 		{
 			BucketName = settings.Bucket,
 			Key = artifact.ObjectKey,
@@ -33,8 +33,8 @@ public sealed class S3ArtifactStore(IAmazonS3 client, IOptions<ObjectStoreOption
 	{
 		ArgumentNullException.ThrowIfNull(request);
 		ArgumentNullException.ThrowIfNull(content);
-		DomainGuard.Required(request.ObjectKey, nameof(request.ObjectKey));
-		DomainGuard.Required(request.MediaType, nameof(request.MediaType));
+		_ = DomainGuard.Required(request.ObjectKey, nameof(request.ObjectKey));
+		_ = DomainGuard.Required(request.MediaType, nameof(request.MediaType));
 		ArgumentNullException.ThrowIfNull(request.ExpectedHash);
 		ArgumentNullException.ThrowIfNull(request.RetentionPolicy);
 		ArgumentNullException.ThrowIfNull(request.Entitlement);
@@ -44,7 +44,7 @@ public sealed class S3ArtifactStore(IAmazonS3 client, IOptions<ObjectStoreOption
 		}
 
 		var temporaryPath = Path.Combine(Path.GetTempPath(), $"extensions-artifact-{Guid.NewGuid():N}");
-		await using var buffered = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite,
+		await using FileStream buffered = new(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite,
 			FileShare.None, BufferSize, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
 		using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 		var buffer = new byte[BufferSize];
@@ -62,7 +62,7 @@ public sealed class S3ArtifactStore(IAmazonS3 client, IOptions<ObjectStoreOption
 			await buffered.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
 		}
 
-		var digest = new ContentHash(Convert.ToHexString(hash.GetHashAndReset()));
+		ContentHash digest = new(Convert.ToHexString(hash.GetHashAndReset()));
 		if (length != request.ContentLength || digest != request.ExpectedHash)
 		{
 			throw new InvalidDataException("Artifact length or checksum differs from the declared content.");
@@ -79,7 +79,7 @@ public sealed class S3ArtifactStore(IAmazonS3 client, IOptions<ObjectStoreOption
 
 		buffered.Position = 0;
 		var key = $"{digest.Sha256}/{request.ObjectKey.TrimStart('/')}";
-		var put = new PutObjectRequest
+		PutObjectRequest put = new()
 		{
 			BucketName = settings.Bucket,
 			Key = key,
@@ -92,12 +92,9 @@ public sealed class S3ArtifactStore(IAmazonS3 client, IOptions<ObjectStoreOption
 		put.Metadata["retention-policy"] = request.RetentionPolicy.ContentHash.Sha256;
 		put.Metadata["entitlement"] = request.Entitlement.ContentHash.Sha256;
 		var response = await RequestAsync(token => client.PutObjectAsync(put, token), cancellationToken);
-		if (string.IsNullOrWhiteSpace(response.VersionId) || response.VersionId == "null")
-		{
-			throw new InvalidOperationException("The artifact store did not return an immutable object version.");
-		}
-
-		return new ArtifactReference(settings.StoreName, key, response.VersionId,
+		return string.IsNullOrWhiteSpace(response.VersionId) || response.VersionId == "null"
+			? throw new InvalidOperationException("The artifact store did not return an immutable object version.")
+			: new ArtifactReference(settings.StoreName, key, response.VersionId,
 			request.MediaType, length, digest);
 	}
 
@@ -150,5 +147,4 @@ public sealed class S3ArtifactStore(IAmazonS3 client, IOptions<ObjectStoreOption
 			throw new DependencyFailureException("artifact_store.unavailable", true, TimeSpan.FromSeconds(5), failure);
 		}
 	}
-
 }

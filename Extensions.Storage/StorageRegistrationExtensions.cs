@@ -16,7 +16,7 @@ public static class StorageRegistrationExtensions
 	{
 		ArgumentNullException.ThrowIfNull(services);
 		ArgumentNullException.ThrowIfNull(configure);
-		services.AddOptions<ObjectStoreOptions>().Configure(configure)
+		_ = services.AddOptions<ObjectStoreOptions>().Configure(configure)
 			.Validate(ObjectStoreOptions.Valid, "Object store requires bounded identity, region, size, timeout and an HTTPS origin.")
 			.Validate(value => value.UseStaticCredentials == (staticCredentials is not null),
 				"Static credentials require matching explicit opt-in and a host credential factory.")
@@ -24,7 +24,7 @@ public static class StorageRegistrationExtensions
 		services.TryAddSingleton<IAmazonS3>(provider =>
 		{
 			var value = provider.GetRequiredService<IOptions<ObjectStoreOptions>>().Value;
-			var settings = new AmazonS3Config
+			AmazonS3Config settings = new()
 			{
 				RegionEndpoint = RegionEndpoint.GetBySystemName(value.Region),
 				ForcePathStyle = value.ForcePathStyle,

@@ -13,12 +13,9 @@ public static class HttpIdempotency
 	{
 		ArgumentNullException.ThrowIfNull(context);
 		var key = context.Request.Headers[HeaderName].ToString();
-		if (commandId == Guid.Empty || !TryRead(context, out var keyId) || keyId != commandId)
-		{
-			throw new ArgumentException("Idempotency-Key must equal the nonempty command identity.", nameof(commandId));
-		}
-
-		return key;
+		return commandId == Guid.Empty || !TryRead(context, out var keyId) || keyId != commandId
+			? throw new ArgumentException("Idempotency-Key must equal the nonempty command identity.", nameof(commandId))
+			: key;
 	}
 
 	/// <summary>Requires a nonempty command identity when no transport command has been bound yet.</summary>

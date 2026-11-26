@@ -33,7 +33,7 @@ public sealed class OperationWriteScope : IDisposable
 	public static IDatabaseWriteFence[] For(DbContext context)
 	{
 		ArgumentNullException.ThrowIfNull(context);
-		var fences = new List<IDatabaseWriteFence>();
+		List<IDatabaseWriteFence> fences = [];
 		for (var scope = current.Value; scope is not null; scope = scope.parent)
 		{
 			if (scope.fence.Protects(context))

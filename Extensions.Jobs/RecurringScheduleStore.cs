@@ -56,7 +56,7 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 				UpdatedAt = now,
 				Version = 1,
 			};
-			context.Set<RecurringScheduleStateRow>().Add(row);
+			_ = context.Set<RecurringScheduleStateRow>().Add(row);
 		}
 		else if (row.DefinitionVersion != definition.Version)
 		{
@@ -70,7 +70,7 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 
 		if (row.LeaseUntil > now || row.NextRunAt > now)
 		{
-			await context.SaveChangesAsync(token);
+			_ = await context.SaveChangesAsync(token);
 			await transaction.CommitAsync(token);
 			return null;
 		}
@@ -86,7 +86,7 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 		row.LeaseUntil = Minimum(now + LeaseDuration, deadline);
 		row.UpdatedAt = now;
 		row.Version = checked(row.Version + 1);
-		await context.SaveChangesAsync(token);
+		_ = await context.SaveChangesAsync(token);
 		await transaction.CommitAsync(token);
 		return lease;
 	}
@@ -100,7 +100,7 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 		row.LeaseUntil = Minimum(now + LeaseDuration, lease.PreparationDeadline);
 		row.UpdatedAt = now;
 		row.Version = checked(row.Version + 1);
-		await context.SaveChangesAsync(token);
+		_ = await context.SaveChangesAsync(token);
 		await transaction.CommitAsync(token);
 	}
 
@@ -143,7 +143,7 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 		row.Version = checked(row.Version + 1);
 		await events.RecordAsync(context, lease, job is null ? RecurringOccurrenceOutcome.Skipped : RecurringOccurrenceOutcome.Dispatched,
 			job is null ? null : jobs.Describe(job).Definition.Id, [], now, token);
-		await context.SaveChangesAsync(token);
+		_ = await context.SaveChangesAsync(token);
 		await transaction.CommitAsync(token);
 	}
 
@@ -158,7 +158,7 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 		await LockScheduleAsync(context, lease.Owner, lease.ScheduleId, token);
 		_ = await RequireLeaseAsync(lease, token);
 		await events.RecordAsync(context, lease, RecurringOccurrenceOutcome.WaitingForDependencies, null, missing, clock.GetUtcNow(), token);
-		await context.SaveChangesAsync(token);
+		_ = await context.SaveChangesAsync(token);
 		await transaction.CommitAsync(token);
 	}
 
@@ -173,7 +173,7 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 			row.LeaseUntil = null;
 			row.UpdatedAt = clock.GetUtcNow();
 			row.Version = checked(row.Version + 1);
-			await context.SaveChangesAsync(token);
+			_ = await context.SaveChangesAsync(token);
 		}
 
 		await transaction.CommitAsync(token);
@@ -183,14 +183,11 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 	{
 		var row = await FindAsync(lease.Owner, lease.ScheduleId, token);
 		var now = clock.GetUtcNow();
-		if (row is null || row.LeaseId != lease.LeaseId || row.LeaseUntil is null || row.LeaseUntil <= now ||
+		return row is null || row.LeaseId != lease.LeaseId || row.LeaseUntil is null || row.LeaseUntil <= now ||
 			row.NextRunAt != lease.ScheduledAt || row.DefinitionVersion != lease.ScheduleVersion ||
-			now >= lease.PreparationDeadline || !await IsCurrentDefinitionAsync(lease.Definition, lease.Owner, token))
-		{
-			throw new DbUpdateConcurrencyException("The recurring occurrence lost its lease or current definition.");
-		}
-
-		return row;
+			now >= lease.PreparationDeadline || !await IsCurrentDefinitionAsync(lease.Definition, lease.Owner, token)
+			? throw new DbUpdateConcurrencyException("The recurring occurrence lost its lease or current definition.")
+			: row;
 	}
 
 	private async ValueTask<bool> IsCurrentDefinitionAsync(TSchedule schedule, string owner, CancellationToken token)
@@ -200,18 +197,10 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 		var latest = await context.Set<RecurringScheduleDefinitionRow>().AsNoTracking().Where(value => value.Owner == owner &&
 			value.Id == definition.Id && value.AvailableAt <= now && value.PublishedAt <= now)
 			.OrderByDescending(value => value.PublishedAt).ThenByDescending(value => value.Version).FirstOrDefaultAsync(token);
-		if (latest is null || latest.RevokedAt is not null || latest.Version != definition.Version || !definition.Enabled ||
-			definition.RequestedBy != owner || latest.ContentHash != definition.ContentHash)
-		{
-			return false;
-		}
-
-		if (PayloadSerializer.Hash(latest.Payload) != PayloadSerializer.Hash(codec.Encode(schedule)))
-		{
-			throw new InvalidDataException("The recurring schedule differs from its retained definition.");
-		}
-
-		return true;
+		return latest is not null && latest.RevokedAt is null && latest.Version == definition.Version && definition.Enabled &&
+			definition.RequestedBy == owner && latest.ContentHash == definition.ContentHash && (PayloadSerializer.Hash(latest.Payload) != PayloadSerializer.Hash(codec.Encode(schedule))
+			? throw new InvalidDataException("The recurring schedule differs from its retained definition.")
+			: true);
 	}
 
 	private Task<RecurringScheduleStateRow?> FindAsync(string owner, string id, CancellationToken token)
@@ -226,12 +215,12 @@ public class RecurringScheduleStore<TContext, TSchedule, TLease, TJob>(TContext 
 
 	private static DateTimeOffset Timestamp(DateTimeOffset value)
 	{
-		return new(value.UtcTicks - value.UtcTicks % 10, TimeSpan.Zero);
+		return new(value.UtcTicks - (value.UtcTicks % 10), TimeSpan.Zero);
 	}
 
 	private static DateTimeOffset NextOccurrence(DateTimeOffset previous, TimeSpan interval, DateTimeOffset now)
 	{
 		var elapsed = Math.Max(0, now.UtcTicks - previous.UtcTicks);
-		return previous.AddTicks(checked(Math.Max(1, elapsed / interval.Ticks + 1) * interval.Ticks));
+		return previous.AddTicks(checked(Math.Max(1, (elapsed / interval.Ticks) + 1) * interval.Ticks));
 	}
 }

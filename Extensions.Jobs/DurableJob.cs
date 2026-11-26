@@ -18,16 +18,16 @@ public class DurableJob<TDefinition, TCheckpoint, TArtifact>
 
 	public DurableJob(JobSnapshot<TDefinition, TCheckpoint, TArtifact> snapshot) : this((snapshot ?? throw new ArgumentNullException(nameof(snapshot))).Definition)
 	{
-		DomainGuard.Defined(snapshot.Status, nameof(snapshot.Status));
+		_ = DomainGuard.Defined(snapshot.Status, nameof(snapshot.Status));
 		ArgumentOutOfRangeException.ThrowIfNegative(snapshot.Version);
 		ArgumentOutOfRangeException.ThrowIfNegative(snapshot.Fence);
 		if (snapshot.Attempts < 0 || snapshot.Attempts > snapshot.Definition.MaximumAttempts ||
 			snapshot.Fence < snapshot.Attempts ||
-			(snapshot.Status == JobStatus.Running) != (snapshot.Lease is not null && snapshot.LeaseUntil is not null) ||
+			snapshot.Status == JobStatus.Running != (snapshot.Lease is not null && snapshot.LeaseUntil is not null) ||
 			(snapshot.Status != JobStatus.Running && (snapshot.Lease is not null || snapshot.LeaseUntil is not null)) ||
 			(snapshot.Lease is not null && (snapshot.Lease.Fence != snapshot.Fence ||
 				snapshot.Lease.AcquiredAt >= snapshot.LeaseUntil)) ||
-			(snapshot.Status == JobStatus.Completed) != (snapshot.Result is not null) ||
+			snapshot.Status == JobStatus.Completed != (snapshot.Result is not null) ||
 			(snapshot.Status == JobStatus.Cancelled && !snapshot.CancellationRequested))
 		{
 			throw new ArgumentException("Inconsistent persisted job state.", nameof(snapshot));
@@ -62,8 +62,8 @@ public class DurableJob<TDefinition, TCheckpoint, TArtifact>
 
 	public LeaseToken Acquire(Guid attemptId, string owner, DateTimeOffset now, TimeSpan duration)
 	{
-		DomainGuard.Identity(attemptId, nameof(attemptId));
-		DomainGuard.Required(owner, nameof(owner));
+		_ = DomainGuard.Identity(attemptId, nameof(attemptId));
+		_ = DomainGuard.Required(owner, nameof(owner));
 		if (duration <= TimeSpan.Zero || now < NextAttemptAt || now >= Definition.Deadline ||
 			CancellationRequested || Attempts >= Definition.MaximumAttempts ||
 			Status is JobStatus.Completed or JobStatus.Failed or JobStatus.Cancelled ||
@@ -75,7 +75,7 @@ public class DurableJob<TDefinition, TCheckpoint, TArtifact>
 		var until = now.Add(duration);
 		LeaseUntil = (until < Definition.Deadline ? until : Definition.Deadline).ToUniversalTime();
 		Fence = checked(Fence + 1);
-		var lease = new LeaseToken(attemptId, owner, Fence, now.ToUniversalTime());
+		LeaseToken lease = new(attemptId, owner, Fence, now.ToUniversalTime());
 		Lease = lease;
 		Attempts++;
 		Status = JobStatus.Running;
@@ -86,10 +86,7 @@ public class DurableJob<TDefinition, TCheckpoint, TArtifact>
 	public void Renew(LeaseToken token, DateTimeOffset now, TimeSpan duration)
 	{
 		RequireLease(token, now);
-		if (duration <= TimeSpan.Zero)
-		{
-			throw new ArgumentOutOfRangeException(nameof(duration));
-		}
+		ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(duration, TimeSpan.Zero);
 
 		var until = now.Add(duration);
 		LeaseUntil = (until < Definition.Deadline ? until : Definition.Deadline).ToUniversalTime();
@@ -129,8 +126,8 @@ public class DurableJob<TDefinition, TCheckpoint, TArtifact>
 		DateTimeOffset? retryAt)
 	{
 		RequireLease(token, now);
-		DomainGuard.Required(code, nameof(code));
-		DomainGuard.Defined(kind, nameof(kind));
+		_ = DomainGuard.Required(code, nameof(code));
+		_ = DomainGuard.Defined(kind, nameof(kind));
 		if (retryAt is not null && (kind != JobFailureKind.Transient || retryAt <= now || retryAt >= Definition.Deadline))
 		{
 			throw new ArgumentException("Retry must be transient, in the future and before the deadline.", nameof(retryAt));
