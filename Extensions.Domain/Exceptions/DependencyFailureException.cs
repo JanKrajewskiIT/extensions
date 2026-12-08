@@ -3,7 +3,7 @@ using Extensions.Domain.Primitives;
 namespace Extensions.Domain.Exceptions;
 
 /// <summary>A dependency failure with explicit retry metadata and no dependency response body.</summary>
-public sealed class DependencyFailureException : Exception, ICodedException
+public sealed class DependencyFailureException : Exception, ICodedException, IRetryableFailure
 {
 	/// <summary>Creates failure metadata; a retry delay is valid only for a retryable failure.</summary>
 	public DependencyFailureException(string code, bool retryable, TimeSpan? retryAfter = null,

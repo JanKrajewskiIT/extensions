@@ -34,6 +34,11 @@ public static class WorkExecutor
 		catch (OperationCanceledException failure) when (!token.IsCancellationRequested && reservation.Budget.Token.IsCancellationRequested)
 		{
 			outcome = WorkOutcome.Deadline;
+			if (reservation.DeadlineKind == WorkDeadlineKind.UtcDayBoundary)
+			{
+				throw new WorkAdmissionDeferredException("budget.utc_day_boundary", TimeSpan.FromSeconds(5), failure);
+			}
+
 			throw new RetryableJobException("budget.attempt_deadline_exhausted", TimeSpan.FromSeconds(5), failure);
 		}
 		catch (OperationCanceledException)

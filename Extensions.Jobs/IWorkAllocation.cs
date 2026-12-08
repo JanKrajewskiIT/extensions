@@ -7,5 +7,6 @@ public interface IWorkAllocation
 	string Owner { get; }
 	DateTimeOffset StartedAt { get; }
 	DateTimeOffset Deadline { get; }
+	WorkDeadlineKind DeadlineKind { get; }
 	long ReservedMilliseconds { get; }
 }

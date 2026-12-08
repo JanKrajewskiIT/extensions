@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.16.0-beta.1 — Kafka client migration
+
+Extensions.Messaging now uses the Confluent.Kafka 4.4.0-beta.1 API for producer, consumer, admin, topology, health checks and diagnostics. Kafka delivery uses explicit per-record commits; retry, quarantine and continuity blocking remain in the existing flow. Extensions.Messaging and its Extensions.Jobs consumer are prerelease packages because they depend on the prerelease Kafka client. This preview package graph is not a stable release.
+
 ## Unreleased — explicit manifest definitions
 
 Infrastructure.Http adds opt-in `ManifestDefinition<TReference>` and `IManifestDefinitionProvider<TReference>` for explicit owner catalogs. The typed factory binds a document type, reference reader and semantic validator without assembly scanning, automatic registration or product dependencies. QuantCore supplies its six module providers; strict serialization, schema compilation, module authorization and publication receipts remain consumer-owned. No package version or dependency changed. Builds, schema/hash comparison, packing and clean-consumer acceptance remain unrun.

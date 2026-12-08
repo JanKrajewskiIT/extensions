@@ -1,5 +1,9 @@
 namespace Extensions.Jobs;
 
+public enum WorkDeadlineKind { Request, Operation, Attempt, Approval, UtcDayBoundary }
+
+public sealed record WorkAttemptDeadline(DateTimeOffset At, WorkDeadlineKind Kind);
+
 public static class WorkCapacity
 {
 	public static void Validate<TReference>(SharedWorkBudgetPolicy<TReference> policy)
@@ -32,11 +36,18 @@ public static class WorkCapacity
 		}
 	}
 
-	public static DateTimeOffset Deadline<TReference>(SharedWorkBudgetPolicy<TReference> policy, DateTimeOffset now,
+	public static WorkAttemptDeadline Deadline<TReference>(SharedWorkBudgetPolicy<TReference> policy, DateTimeOffset now,
 		DateTimeOffset requested, DateTimeOffset operation, DateTimeOffset approvedUntil)
 	{
-		var deadline = Earlier(Earlier(Earlier(requested, operation), now + policy.MaximumAttemptDuration), approvedUntil);
-		return Earlier(deadline, new DateTimeOffset(now.UtcDateTime.Date.AddDays(1), TimeSpan.Zero));
+		var candidates = new[]
+		{
+			new WorkAttemptDeadline(requested, WorkDeadlineKind.Request),
+			new WorkAttemptDeadline(operation, WorkDeadlineKind.Operation),
+			new WorkAttemptDeadline(now + policy.MaximumAttemptDuration, WorkDeadlineKind.Attempt),
+			new WorkAttemptDeadline(approvedUntil, WorkDeadlineKind.Approval),
+			new WorkAttemptDeadline(new DateTimeOffset(now.UtcDateTime.Date.AddDays(1), TimeSpan.Zero), WorkDeadlineKind.UtcDayBoundary),
+		};
+		return candidates.MinBy(value => value.At)!;
 	}
 
 	public static long Charge(IWorkAllocation allocation, WorkOutcome outcome, DateTimeOffset now)

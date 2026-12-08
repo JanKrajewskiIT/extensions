@@ -1,3 +1,4 @@
+using Extensions.Infrastructure.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,8 +11,7 @@ internal static class CorsExtensions
 {
 	private const string AllCors = "allCors";
 
-	private static readonly string[] ExposedHeaders =
-		["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"];
+	private static readonly string[] ExposedHeaders = ["ETag", "Location", "Retry-After", HttpCorrelation.HeaderName];
 
 	internal static IServiceCollection AddAllCors(
 		this IServiceCollection services,

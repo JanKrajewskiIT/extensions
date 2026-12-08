@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Net;
 using System.Text.Json;
 using Extensions.Domain.Exceptions;
+using Extensions.Infrastructure.Failures;
 using FluentValidation;
 using Microsoft.AspNetCore.Http;
 
@@ -39,11 +40,12 @@ public sealed class DefaultHttpExceptionMapper : IHttpExceptionMapper
 			ArgumentException => new(422, "request.invalid"),
 			InvalidOperationException => new(409, "operation.conflict"),
 			KeyNotFoundException => new(404, "resource.not_found"),
-			TimeoutException => new(408, "request.timeout"),
 			NotImplementedException => new(501, "operation.not_implemented"),
 			UnauthorizedAccessException => new(403, "resource.forbidden"),
 			HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } http =>
 				new((int)http.StatusCode.Value, HttpProblemResponses.Code((int)http.StatusCode.Value)),
+			_ when FailureClassifier.Classify(exception) == FailureDisposition.Transient =>
+				new(503, "dependency.unavailable"),
 			_ => new(500, "operation.failed"),
 		};
 	}

@@ -160,8 +160,9 @@ public static class ConfigurationExtensions
 		_ = app.UseDefaultHealthChecks();
 
 		_ = app.UseAllCors();
+		_ = app.UseAuthentication();
 		_ = app.UseAppRateLimiter();
-		_ = app.UseAuth();
+		_ = app.UseAuthorization();
 
 		_ = app.UseOpenApiWithAuth();
 

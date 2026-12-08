@@ -1,7 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
-using Confluent.Kafka;
 using Confluent.Kafka.Admin;
+using Confluent.Kafka.Common.Config;
+using Confluent.Kafka.Common.Errors;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -19,18 +20,7 @@ public sealed class KafkaTopologyService(KafkaTopicCatalog catalog, IOptions<Kaf
 			return;
 		}
 
-		var connection = kafkaOptions.Value;
-		AdminClientConfig adminConfiguration = new()
-		{
-			BootstrapServers = connection.BootstrapServers,
-			SecurityProtocol = connection.SecurityProtocol,
-			SaslMechanism = connection.SaslMechanism,
-			SaslUsername = connection.Username,
-			SaslPassword = connection.Password,
-			SslCaLocation = connection.SslCaLocation,
-		};
-		adminConfiguration.Set("allow.auto.create.topics", "false");
-		using var admin = new AdminClientBuilder(adminConfiguration).Build();
+		using var admin = Admin.Create(KafkaClientConfiguration.Create(kafkaOptions.Value));
 		Dictionary<string, string> configuration = new()
 		{
 			["cleanup.policy"] = "delete",
@@ -40,12 +30,12 @@ public sealed class KafkaTopologyService(KafkaTopicCatalog catalog, IOptions<Kaf
 			["retention.bytes"] = options.RetentionBytesPerPartition.ToString(CultureInfo.InvariantCulture),
 		};
 		var topics = catalog.Snapshot();
-		// Listing the cluster avoids requesting an unknown name, which can trigger broker auto-creation.
-		var existing = admin.GetMetadata(options.RequestTimeout).Topics.ToDictionary(value => value.Topic, StringComparer.Ordinal);
+		var existing = admin.ListTopics(new ListTopicsOptions().TimeoutMs(checked((int)options.RequestTimeout.TotalMilliseconds)))
+			.Names().Get(cancellationToken);
 		foreach (var topic in topics)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
-			if (!existing.TryGetValue(topic, out var metadata) || metadata.Error.Code == ErrorCode.UnknownTopicOrPart)
+			if (!existing.Contains(topic, StringComparer.Ordinal))
 			{
 				if (!options.CreateMissing)
 				{
@@ -54,38 +44,38 @@ public sealed class KafkaTopologyService(KafkaTopicCatalog catalog, IOptions<Kaf
 
 				try
 				{
-					await admin.CreateTopicsAsync([new TopicSpecification
-					{
-						Name = topic, NumPartitions = options.Partitions, ReplicationFactor = options.ReplicationFactor,
-						Configs = configuration,
-					},], new CreateTopicsOptions { RequestTimeout = options.RequestTimeout, OperationTimeout = options.RequestTimeout })
-						.WaitAsync(cancellationToken);
+					var newTopic = new NewTopic(topic, options.Partitions, checked(options.ReplicationFactor));
+					_ = newTopic.Configs(configuration);
+					admin.CreateTopics([newTopic], new CreateTopicsOptions()
+						.TimeoutMs(checked((int)options.RequestTimeout.TotalMilliseconds))).All().Get(cancellationToken);
 				}
-				catch (CreateTopicsException exception) when (exception.Results.All(result => result.Error.Code == ErrorCode.TopicAlreadyExists))
+				catch (Confluent.Kafka.Common.Errors.TopicExistsException)
 				{
 					MessagingLog.TopicConcurrentlyProvisioned(logger, topic);
 				}
 			}
 
-			metadata = await WaitForTopicAsync(admin, topic, options.RequestTimeout, cancellationToken);
-			if (metadata.Partitions.Count != options.Partitions ||
-				metadata.Partitions.Any(partition => partition.Replicas.Length != options.ReplicationFactor))
+			var description = await WaitForTopicAsync(admin, topic, options.RequestTimeout, cancellationToken);
+			var partitions = description.Partitions();
+			if (partitions.Count != options.Partitions || partitions.Any(partition => partition.Replicas().Count != options.ReplicationFactor))
 			{
-				var replicas = string.Join(", ", metadata.Partitions.Select(partition => $"{partition.PartitionId}:{partition.Replicas.Length}"));
+				var replicas = string.Join(", ", partitions.Select(partition => $"{partition.Partition()}:{partition.Replicas().Count}"));
 				throw new InvalidOperationException($"Kafka topic '{topic}' differs from Kafka:Topology: " +
 					$"expected {options.Partitions} partitions and replication factor {options.ReplicationFactor}; " +
-					$"actual {metadata.Partitions.Count} partitions, replicas by partition [{replicas}]. " +
+					$"actual {partitions.Count} partitions, replicas by partition [{replicas}]. " +
 					"Align the configured contract or explicitly migrate the existing topic; startup does not repartition stored messages.");
 			}
 
-			var descriptions = await admin.DescribeConfigsAsync([new ConfigResource { Type = ResourceType.Topic, Name = topic }],
-				new DescribeConfigsOptions { RequestTimeout = options.RequestTimeout }).WaitAsync(cancellationToken);
-			var actual = descriptions.Single().Entries;
+			var resource = new ConfigResource(ConfigResourceType.TOPIC, topic);
+			var descriptions = admin.DescribeConfigs([resource], new DescribeConfigsOptions()
+				.TimeoutMs(checked((int)options.RequestTimeout.TotalMilliseconds)));
+			var actual = descriptions.Values()[resource].Get(cancellationToken);
+			var actualEntries = actual.Entries().ToDictionary(value => value.Name(), StringComparer.Ordinal);
 			var differences = configuration.Select(setting => new
 			{
 				setting.Key,
 				Expected = setting.Value,
-				Actual = actual.TryGetValue(setting.Key, out var entry) ? entry.Value : null,
+				Actual = actualEntries.TryGetValue(setting.Key, out var entry) ? entry.Value() : null,
 			}).Where(setting => setting.Expected != setting.Actual).ToArray();
 			if (differences.Length > 0)
 			{
@@ -103,36 +93,35 @@ public sealed class KafkaTopologyService(KafkaTopicCatalog catalog, IOptions<Kaf
 		return Task.CompletedTask;
 	}
 
-	private static async Task<TopicMetadata> WaitForTopicAsync(IAdminClient admin, string topic,
+	private static async Task<TopicDescription> WaitForTopicAsync(IAdmin admin, string topic,
 		TimeSpan timeout, CancellationToken cancellationToken)
 	{
 		var elapsed = Stopwatch.StartNew();
-		TopicMetadata? metadata = null;
 		while (elapsed.Elapsed < timeout)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
+			try
+			{
+				var result = admin.DescribeTopics([topic], new DescribeTopicsOptions()
+					.TimeoutMs(Math.Max(1, checked((int)(timeout - elapsed.Elapsed).TotalMilliseconds))));
+				var topicFutures = result.TopicNameValues()
+					?? throw new InvalidOperationException("Kafka returned no topic descriptions.");
+				var description = topicFutures.GetValueOrDefault(topic)
+					?? throw new InvalidOperationException($"Kafka returned no description future for topic '{topic}'.");
+				var topicDescription = description.Get(cancellationToken)
+					?? throw new InvalidOperationException($"Kafka returned no description for topic '{topic}'.");
+				var partitions = topicDescription.Partitions();
+				if (partitions.Count > 0 && partitions.All(partition => partition.Leader() is { } leader &&
+					leader.Id() >= 0 && partition.Replicas().Count > 0))
+				{
+					return topicDescription;
+				}
+			}
+			catch (Exception exception) when (exception is UnknownTopicOrPartitionException or LeaderNotAvailableException)
+			{
+			}
+
 			var remaining = timeout - elapsed.Elapsed;
-			if (remaining <= TimeSpan.Zero)
-			{
-				break;
-			}
-
-			metadata = admin.GetMetadata(remaining).Topics.SingleOrDefault(value => value.Topic == topic);
-			if (metadata is not null)
-			{
-				if (metadata.Error.IsError && metadata.Error.Code is not (ErrorCode.UnknownTopicOrPart or ErrorCode.LeaderNotAvailable))
-				{
-					throw new InvalidOperationException($"Kafka topic '{topic}' metadata lookup failed with {metadata.Error.Code}.");
-				}
-
-				if (!metadata.Error.IsError && metadata.Partitions.Count > 0 &&
-					metadata.Partitions.All(partition => !partition.Error.IsError && partition.Leader >= 0 && partition.Replicas.Length > 0))
-				{
-					return metadata;
-				}
-			}
-
-			remaining = timeout - elapsed.Elapsed;
 			if (remaining > TimeSpan.Zero)
 			{
 				await Task.Delay(remaining < TimeSpan.FromMilliseconds(250) ? remaining : TimeSpan.FromMilliseconds(250), cancellationToken);
@@ -140,7 +129,6 @@ public sealed class KafkaTopologyService(KafkaTopicCatalog catalog, IOptions<Kaf
 		}
 
 		cancellationToken.ThrowIfCancellationRequested();
-		throw new TimeoutException($"Kafka topic '{topic}' metadata did not become ready within {timeout}. " +
-			$"Last topic error: {metadata?.Error.Code.ToString() ?? "topic not visible"}.");
+		throw new System.TimeoutException($"Kafka topic '{topic}' metadata did not become ready within {timeout}.");
 	}
 }

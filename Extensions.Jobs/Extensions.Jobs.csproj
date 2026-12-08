@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>Extensions.Jobs</PackageId>
+    <Version>1.16.0-beta.1</Version>
     <Description>Opt-in durable jobs, recurring schedules, fenced execution and work budgets.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

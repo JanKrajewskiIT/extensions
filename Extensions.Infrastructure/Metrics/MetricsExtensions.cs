@@ -44,12 +44,13 @@ public static class MetricsExtensions
 				_ = metrics.AddAspNetCoreInstrumentation()
 					.AddHttpClientInstrumentation()
 					.AddRuntimeInstrumentation()
+					.AddMeter("Extensions.Messaging", "Extensions.Jobs")
 					.AddMeter("Microsoft.Extensions.Diagnostics.ResourceMonitoring")
 					.AddMeter("System.Net.Http");
 			})
 			.WithTracing(tracing =>
 			{
-				_ = tracing.AddSource(builder.Environment.ApplicationName)
+				_ = tracing.AddSource(builder.Environment.ApplicationName, "Extensions.Messaging", "Extensions.Jobs")
 					.AddAspNetCoreInstrumentation(options =>
 						options.Filter = context =>
 							!context.Request.Path.StartsWithSegments(HealthEndpointPath, StringComparison.OrdinalIgnoreCase)
@@ -82,11 +83,11 @@ public static class MetricsExtensions
 	/// </summary>
 	public static WebApplication UseDefaultHealthChecks(this WebApplication app)
 	{
-		_ = app.MapHealthChecks(HealthEndpointPath);
+		_ = app.MapHealthChecks(HealthEndpointPath).AllowAnonymous();
 		_ = app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
 		{
 			Predicate = r => r.Tags.Contains("live")
-		});
+		}).AllowAnonymous();
 
 		return app;
 	}

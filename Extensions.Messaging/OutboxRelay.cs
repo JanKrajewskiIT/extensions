@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -44,9 +45,12 @@ public sealed class OutboxRelay<TContext, TMessage>(IServiceScopeFactory scopes,
 		var context = scope.ServiceProvider.GetRequiredService<TContext>();
 		var now = clock.GetUtcNow();
 		var candidate = await context.Set<OutboxRow>().AsNoTracking().Where(row => row.PublishedAt == null &&
-			row.QuarantinedAt == null && row.NextAttemptAt <= now && (row.LeaseUntil == null || row.LeaseUntil <= now) &&
+			(row.QuarantinedAt == null || row.FailureCode == OutboxResolutionCodes.OperatorRetried) &&
+			row.FailureCode != OutboxResolutionCodes.OperatorSkipped && row.NextAttemptAt <= now &&
+			(row.LeaseUntil == null || row.LeaseUntil <= now) &&
 			!context.Set<OutboxRow>().Any(previous => previous.StreamKey == row.StreamKey &&
-				previous.StreamSequence < row.StreamSequence && previous.PublishedAt == null))
+				previous.StreamSequence < row.StreamSequence && previous.PublishedAt == null &&
+				previous.FailureCode != OutboxResolutionCodes.OperatorSkipped))
 			.OrderBy(row => row.CreatedAt)
 			.ThenBy(row => row.Id)
 			.Select(row => new { row.Id, row.Topic, row.Payload, row.Version, row.Attempts })
@@ -61,51 +65,72 @@ public sealed class OutboxRelay<TContext, TMessage>(IServiceScopeFactory scopes,
 		var acquired = await context.Set<OutboxRow>().Where(row => row.Id == candidate.Id && row.Version == candidate.Version &&
 			(row.LeaseUntil == null || row.LeaseUntil <= now)).ExecuteUpdateAsync(update => update
 				.SetProperty(row => row.LeaseId, lease).SetProperty(row => row.LeaseUntil, until)
-				.SetProperty(row => row.Attempts, row => row.Attempts + 1)
 				.SetProperty(row => row.Version, row => row.Version + 1), cancellationToken);
 		if (acquired == 0)
 		{
 			return true;
 		}
 
+		var startedAt = Stopwatch.GetTimestamp();
+		var outcome = "failed";
+		var messageType = (string?)null;
+		Activity? activity = null;
 		try
 		{
-			await publisher.PublishAsync(candidate.Topic, codec.Decode(candidate.Payload), cancellationToken);
+			var message = codec.Decode(candidate.Payload);
+			var descriptor = codec.Describe(message);
+			messageType = descriptor.MessageType;
+			activity = MessageTrace.StartOutbox(candidate.Topic, descriptor, candidate.Attempts + 1);
+			await publisher.PublishAsync(candidate.Topic, message, cancellationToken);
 			_ = await context.Set<OutboxRow>().Where(row => row.Id == candidate.Id && row.LeaseId == lease)
 				.ExecuteUpdateAsync(update => update.SetProperty(row => row.PublishedAt, clock.GetUtcNow())
 					.SetProperty(row => row.LeaseUntil, (DateTimeOffset?)null)
-					.SetProperty(row => row.LeaseId, (Guid?)null).SetProperty(row => row.Version, row => row.Version + 1), cancellationToken);
+					.SetProperty(row => row.LeaseId, (Guid?)null).SetProperty(row => row.FailureCode, (string?)null)
+					.SetProperty(row => row.Version, row => row.Version + 1), cancellationToken);
+			outcome = "published";
 		}
 		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 		{
-			await ReleaseCancelledLeaseAsync(context, candidate.Id, lease, candidate.Attempts);
+			outcome = "cancelled";
+			await ReleaseCancelledLeaseAsync(context, candidate.Id, lease);
 			throw;
 		}
 		catch (Exception exception)
 		{
+			var transient = KafkaFailureDiagnostics.IsTransient(exception);
+			var exhausted = !transient && candidate.Attempts + 1 >= options.Value.MaximumAttempts;
+			outcome = exhausted ? "quarantined" : "retry";
+			_ = (activity?.SetStatus(ActivityStatusCode.Error));
 			MessagingLog.OutboxPublicationFailed(logger, candidate.Id, KafkaFailureDiagnostics.Describe(exception));
-			var exhausted = candidate.Attempts + 1 >= options.Value.MaximumAttempts;
 			_ = await context.Set<OutboxRow>().Where(row => row.Id == candidate.Id && row.LeaseId == lease)
 				.ExecuteUpdateAsync(update => update
+					.SetProperty(row => row.Attempts, candidate.Attempts + (transient ? 0 : 1))
 					.SetProperty(row => row.NextAttemptAt, clock.GetUtcNow() + options.Value.RetryDelay)
 					.SetProperty(row => row.QuarantinedAt, exhausted ? clock.GetUtcNow() : null)
-					.SetProperty(row => row.FailureCode, "messaging.publication_failed")
+					.SetProperty(row => row.FailureCode, KafkaFailureDiagnostics.IsKafkaFailure(exception)
+						? "messaging.broker_unavailable"
+						: "messaging.publication_failed")
 					.SetProperty(row => row.LeaseUntil, (DateTimeOffset?)null)
 					.SetProperty(row => row.LeaseId, (Guid?)null)
 					.SetProperty(row => row.Version, row => row.Version + 1), cancellationToken);
+		}
+		finally
+		{
+			_ = (activity?.SetTag("messaging.delivery.outcome", outcome));
+			activity?.Dispose();
+			MessageTrace.RecordOutbox(candidate.Topic, messageType, startedAt, outcome);
 		}
 
 		return true;
 	}
 
-	private async Task ReleaseCancelledLeaseAsync(TContext context, Guid messageId, Guid lease, int previousAttempts)
+	private async Task ReleaseCancelledLeaseAsync(TContext context, Guid messageId, Guid lease)
 	{
 		using CancellationTokenSource cleanupTimeout = new(TimeSpan.FromSeconds(10));
 		try
 		{
 			_ = await context.Set<OutboxRow>().Where(row => row.Id == messageId && row.LeaseId == lease)
-				.ExecuteUpdateAsync(update => update.SetProperty(row => row.Attempts, previousAttempts)
-					.SetProperty(row => row.LeaseUntil, (DateTimeOffset?)null)
+				.ExecuteUpdateAsync(update => update.SetProperty(row => row.LeaseUntil, (DateTimeOffset?)null)
 					.SetProperty(row => row.LeaseId, (Guid?)null)
 					.SetProperty(row => row.Version, row => row.Version + 1), cleanupTimeout.Token);
 		}

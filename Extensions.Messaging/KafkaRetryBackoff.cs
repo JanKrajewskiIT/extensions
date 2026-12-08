@@ -1,4 +1,5 @@
-using Confluent.Kafka;
+using Confluent.Kafka.Common;
+using Confluent.Kafka.Consumer;
 using Microsoft.Extensions.Logging;
 
 namespace Extensions.Messaging;
@@ -30,7 +31,7 @@ internal static class KafkaRetryBackoff
 					return false;
 				}
 
-				var assigned = consumer.Assignment;
+				var assigned = consumer.Assignment();
 				if (assigned.Count > 0)
 				{
 					consumer.Pause(assigned);
@@ -39,10 +40,10 @@ internal static class KafkaRetryBackoff
 				var remaining = delay - clock.GetElapsedTime(started);
 				var pollFor = remaining > PollInterval ? PollInterval :
 					TimeSpan.FromMilliseconds(Math.Max(1, Math.Ceiling(remaining.TotalMilliseconds)));
-				var polled = consumer.Consume(pollFor);
-				if (polled is not null && !polled.IsPartitionEOF)
+				var polled = consumer.Poll(pollFor);
+				foreach (var record in polled.GroupBy(value => new TopicPartition(value.Topic(), value.Partition())))
 				{
-					RewindIfAssigned(consumer, polled);
+					RewindIfAssigned(consumer, record.OrderBy(value => value.Offset()).First());
 				}
 			}
 
@@ -60,27 +61,28 @@ internal static class KafkaRetryBackoff
 			{
 				ResumeUnblocked(consumer, blocked);
 			}
-			catch (KafkaException exception) when (primaryFailure is not null)
+			catch (Exception exception) when (primaryFailure is not null && KafkaFailureDiagnostics.IsKafkaFailure(exception))
 			{
-				MessagingLog.RetryPauseCleanupFailed(logger, exception.Error.Code);
+				MessagingLog.RetryPauseCleanupFailed(logger, exception.GetType().Name);
 			}
 		}
 	}
 
 	public static void ResumeUnblocked(IConsumer<string, string> consumer, IReadOnlyDictionary<TopicPartition, long> blocked)
 	{
-		TopicPartition[] resumable = [.. consumer.Assignment.Where(partition => !blocked.ContainsKey(partition))];
+		TopicPartition[] resumable = [.. consumer.Assignment().Where(partition => !blocked.ContainsKey(partition))];
 		if (resumable.Length > 0)
 		{
 			consumer.Resume(resumable);
 		}
 	}
 
-	private static void RewindIfAssigned(IConsumer<string, string> consumer, ConsumeResult<string, string> record)
+	private static void RewindIfAssigned(IConsumer<string, string> consumer, ConsumerRecord<string, string> record)
 	{
-		if (consumer.Assignment.Contains(record.TopicPartition))
+		var partition = new TopicPartition(record.Topic(), record.Partition());
+		if (consumer.Assignment().Contains(partition))
 		{
-			consumer.Seek(record.TopicPartitionOffset);
+			consumer.Seek(partition, record.Offset());
 		}
 	}
 }

@@ -15,6 +15,8 @@ public static class JobsModelBuilderExtensions
 		_ = jobs.HasIndex(row => new { row.OwnerSubject, row.OwnerModule, row.ScopeKey, row.IdempotencyKey }).IsUnique();
 		_ = jobs.HasIndex(row => new { row.OwnerSubject, row.CommandId, row.ScopeKey }).IsUnique();
 		_ = jobs.HasIndex(row => new { row.OwnerModule, row.Status, row.NextAttemptAt });
+		_ = jobs.HasIndex(row => new { row.ScopeKey, row.ConcurrencyKey, row.Status, row.LeaseUntil })
+			.HasDatabaseName("IX_jobs_scope_concurrency_status_lease");
 		_ = jobs.HasIndex(row => new { row.OwnerSubject, row.Kind, row.CreatedAt, row.Id })
 			.IsDescending(false, false, true, true).HasDatabaseName("IX_jobs_owner_kind_created_id");
 		_ = jobs.HasIndex(row => new { row.OwnerSubject, row.Kind, row.ScopeKey, row.Status, row.CreatedAt })

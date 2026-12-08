@@ -1,6 +1,6 @@
 namespace Extensions.Jobs;
 
-public sealed class WorkAdmissionDeferredException(string code, TimeSpan retryAfter)
-	: RetryableJobException(code, retryAfter)
+public sealed class WorkAdmissionDeferredException(string code, TimeSpan retryAfter, Exception? innerException = null)
+	: RetryableJobException(code, retryAfter, innerException)
 {
 }

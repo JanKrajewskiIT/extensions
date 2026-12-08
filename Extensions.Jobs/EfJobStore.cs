@@ -133,10 +133,13 @@ public sealed class EfJobStore<TContext, TJob>(TContext context, IJobCodec<TJob>
 	{
 		var now = clock.GetUtcNow();
 		var jobs = context.Set<JobRow>();
+		var runningStatus = (int)JobStatus.Running;
 		var candidates = await jobs.AsNoTracking().Where(row => options.OwnerModules.Contains(row.OwnerModule) &&
 			(options.IncludedKinds.Length == 0 || options.IncludedKinds.Contains(row.Kind)) && !options.ExcludedKinds.Contains(row.Kind) &&
 			(((row.Status == (int)JobStatus.Pending || row.Status == (int)JobStatus.RetryScheduled) && row.NextAttemptAt <= now) ||
-				(row.Status == (int)JobStatus.Running && row.LeaseUntil <= now)))
+				(row.Status == runningStatus && row.LeaseUntil <= now)) &&
+			!jobs.Any(active => active.Id != row.Id && active.ScopeKey == row.ScopeKey && active.ConcurrencyKey == row.ConcurrencyKey &&
+				active.Status == runningStatus && active.LeaseUntil > now))
 			.OrderBy(row => row.NextAttemptAt).ThenBy(row => row.Id).Take(32).ToListAsync(token);
 		foreach (var candidate in candidates)
 		{
@@ -147,7 +150,7 @@ public sealed class EfJobStore<TContext, TJob>(TContext context, IJobCodec<TJob>
 			var row = await jobs.SingleAsync(value => value.Id == candidate.Id, token);
 			if (row.Version != candidate.Version || await jobs.AnyAsync(other => other.Id != row.Id &&
 				other.ScopeKey == row.ScopeKey && other.ConcurrencyKey == row.ConcurrencyKey &&
-				other.Status == (int)JobStatus.Running && other.LeaseUntil > now, token))
+				other.Status == runningStatus && other.LeaseUntil > now, token))
 			{
 				context.ChangeTracker.Clear();
 				continue;

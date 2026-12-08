@@ -32,6 +32,7 @@ public static class OutboxAdmissionRegistrationExtensions
 	{
 		ArgumentNullException.ThrowIfNull(services);
 		services.TryAddSingleton<IOutboxAdmission, OutboxAdmission>();
+		services.TryAddSingleton<OutboxAdmissionSaveChangesInterceptor>();
 		return services;
 	}
 }

@@ -1,11 +1,12 @@
-using Confluent.Kafka;
+using Confluent.Kafka.Common.Serialization;
+using Confluent.Kafka.Producer;
 using Microsoft.Extensions.Options;
 
 namespace Extensions.Messaging;
 
-public sealed class KafkaPublisher<TMessage> : IIntegrationPublisher<TMessage>, IDisposable where TMessage : notnull
+public sealed class KafkaPublisher<TMessage> : IIntegrationPublisher<TMessage>, IAsyncDisposable where TMessage : notnull
 {
-	private readonly IProducer<string, string> producer;
+	private readonly AsyncKafkaProducer<string, string> producer;
 	private readonly IMessageCodec<TMessage> codec;
 
 	public KafkaPublisher(IOptions<KafkaOptions> options, IMessageCodec<TMessage> codec)
@@ -14,22 +15,15 @@ public sealed class KafkaPublisher<TMessage> : IIntegrationPublisher<TMessage>, 
 		ArgumentNullException.ThrowIfNull(codec);
 		this.codec = codec;
 		var settings = options.Value;
-		producer = new ProducerBuilder<string, string>(new ProducerConfig
-		{
-			BootstrapServers = settings.BootstrapServers,
-			SecurityProtocol = settings.SecurityProtocol,
-			SaslMechanism = settings.SaslMechanism,
-			SaslUsername = settings.Username,
-			SaslPassword = settings.Password,
-			SslCaLocation = settings.SslCaLocation,
-			EnableIdempotence = true,
-			Acks = Acks.All,
-			MaxInFlight = 1,
-			MessageSendMaxRetries = 3,
-			MessageTimeoutMs = settings.DeliveryTimeoutMilliseconds,
-			MessageMaxBytes = settings.MaximumMessageBytes,
-			AllowAutoCreateTopics = false,
-		}).Build();
+		var configuration = KafkaClientConfiguration.Create(settings);
+		configuration["enable.idempotence"] = true;
+		configuration["acks"] = "all";
+		configuration["max.in.flight.requests.per.connection"] = 1;
+		configuration["retries"] = 3;
+		configuration["delivery.timeout.ms"] = settings.DeliveryTimeoutMilliseconds;
+		configuration["max.request.size"] = settings.MaximumMessageBytes;
+		producer = AsyncKafkaProducer<string, string>.Create(configuration,
+			new AsyncStringSerializer(), new AsyncStringSerializer()).GetAwaiter().GetResult();
 	}
 
 	public async ValueTask PublishAsync(string topic, TMessage message, CancellationToken cancellationToken = default)
@@ -37,20 +31,23 @@ public sealed class KafkaPublisher<TMessage> : IIntegrationPublisher<TMessage>, 
 		ArgumentException.ThrowIfNullOrWhiteSpace(topic);
 		ArgumentNullException.ThrowIfNull(message);
 		var descriptor = codec.Describe(message);
-		var result = await producer.ProduceAsync(topic, new Message<string, string>
+		using var activity = MessageTrace.StartPublish(topic, descriptor);
+		try
 		{
-			Key = descriptor.PartitionKey,
-			Headers = MessageTrace.Headers(descriptor.TraceParent),
-			Value = codec.Encode(message),
-		}, cancellationToken);
-		if (result.Status != PersistenceStatus.Persisted)
+			var record = new ProducerRecord<string, string>(topic, null, descriptor.PartitionKey,
+				codec.Encode(message), MessageTrace.Headers(activity?.Id ?? descriptor.TraceParent));
+			var delivery = await producer.Send(record, cancellationToken);
+			_ = await delivery.Get(cancellationToken);
+		}
+		catch
 		{
-			throw new InvalidOperationException("Kafka did not acknowledge durable acceptance.");
+			_ = (activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error));
+			throw;
 		}
 	}
 
-	public void Dispose()
+	public ValueTask DisposeAsync()
 	{
-		producer.Dispose();
+		return producer.DisposeAsync();
 	}
 }

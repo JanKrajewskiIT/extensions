@@ -8,5 +8,6 @@ public enum KafkaDeliveryOutcome
 	Rejected,
 	AttemptsExhausted,
 	BudgetExhausted,
+	RetryLater,
 	OwnershipLost,
 }

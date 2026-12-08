@@ -1,4 +1,3 @@
-using Confluent.Kafka;
 using Microsoft.Extensions.Logging;
 
 namespace Extensions.Messaging;
@@ -16,7 +15,7 @@ internal static partial class MessagingLog
 
 	[LoggerMessage(4, LogLevel.Warning,
 		"Kafka retry pause cleanup failed with {ErrorCode}; the original failure is retained")]
-	internal static partial void RetryPauseCleanupFailed(ILogger logger, ErrorCode errorCode);
+	internal static partial void RetryPauseCleanupFailed(ILogger logger, string errorCode);
 
 	[LoggerMessage(5, LogLevel.Debug, "Kafka processing attempt {Attempt} started at {Topic}/{Partition}/{Offset}")]
 	internal static partial void ProcessingAttemptStarted(ILogger logger, int attempt, string topic, int partition, long offset);
@@ -41,7 +40,7 @@ internal static partial class MessagingLog
 
 	[LoggerMessage(11, LogLevel.Warning,
 		"Kafka consumer cleanup failed with {ErrorCode}; the original failure is retained")]
-	internal static partial void ConsumerCleanupFailed(ILogger logger, ErrorCode errorCode);
+	internal static partial void ConsumerCleanupFailed(ILogger logger, string errorCode);
 
 	[LoggerMessage(12, LogLevel.Warning, "Consumer SLI observation unavailable ({Failure})")]
 	internal static partial void ConsumerSliObservationUnavailable(ILogger logger, string failure);
@@ -51,4 +50,9 @@ internal static partial class MessagingLog
 
 	[LoggerMessage(14, LogLevel.Information, "Kafka topology is ready for {TopicCount} registered topics")]
 	internal static partial void TopologyReady(ILogger logger, int topicCount);
+
+	[LoggerMessage(15, LogLevel.Warning,
+		"Kafka consumer session for group {Group} failed ({Failure}); retrying in {DelayMilliseconds} ms")]
+	internal static partial void ConsumerSessionRetryScheduled(ILogger logger, string group, string failure,
+		double delayMilliseconds);
 }

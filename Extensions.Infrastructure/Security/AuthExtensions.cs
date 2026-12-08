@@ -3,7 +3,7 @@ using System.Security.Claims;
 using Extensions.Domain.Abstractions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
@@ -109,6 +109,7 @@ public static class AuthExtensions
 
 		// Configure authorization policies using standard role-based authorization
 		_ = services.AddAuthorizationBuilder()
+			.SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
 			.AddPolicy(Policies.RequireAdmin, policy =>
 				policy.RequireRole(Roles.Admin))
 			.AddPolicy(Policies.RequireModerator, policy =>
@@ -121,13 +122,5 @@ public static class AuthExtensions
 				policy.RequireRole(Roles.Admin, Roles.Moderator, Roles.User));
 
 		return services;
-	}
-
-	internal static IApplicationBuilder UseAuth(this IApplicationBuilder app)
-	{
-		_ = app.UseAuthentication();
-		_ = app.UseAuthorization();
-
-		return app;
 	}
 }

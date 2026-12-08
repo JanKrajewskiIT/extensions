@@ -47,6 +47,8 @@ public sealed class SharedWorkBudgets<TRequest, TAllocation>(ScopedJobOperation<
 
 		public Guid Id => allocation.Id;
 
+		public WorkDeadlineKind DeadlineKind => allocation.DeadlineKind;
+
 		public bool OwnsComputeReservation => true;
 
 		public IExecutionBudget Budget => this;
