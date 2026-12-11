@@ -83,7 +83,8 @@ dotnet_diagnostic.IDE0304.severity = warning
 dotnet_diagnostic.IDE0305.severity = warning
 dotnet_diagnostic.IDE0306.severity = warning
 
-dotnet_diagnostic.CA1031.severity = warning
+# Cleanup and background-operation boundaries intentionally handle arbitrary dependency failures.
+dotnet_diagnostic.CA1031.severity = none
 dotnet_diagnostic.CA1305.severity = warning
 dotnet_diagnostic.CA1307.severity = warning
 dotnet_diagnostic.CA1309.severity = warning

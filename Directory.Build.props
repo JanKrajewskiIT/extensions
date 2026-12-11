@@ -9,11 +9,10 @@
     <AnalysisLevel>11.0</AnalysisLevel>
     <AnalysisMode>None</AnalysisMode>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <ExtensionsAdvisoryDiagnostics>CA1031</ExtensionsAdvisoryDiagnostics>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);$(ExtensionsAdvisoryDiagnostics)</WarningsNotAsErrors>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Stable package versions intentionally allow prerelease dependencies. -->
+    <NoWarn>$(NoWarn);CS1591;NU5104</NoWarn>
     <Authors>JanKrajewskiIT</Authors>
     <Company>Extensions</Company>
     <RepositoryUrl>https://github.com/JanKrajewskiIT/extensions</RepositoryUrl>

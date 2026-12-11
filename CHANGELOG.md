@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.17.0 — package and diagnostic policy
+
+All packages use the shared stable version while allowing prerelease and experimental dependencies, including Confluent.Kafka 4.4.0-beta.1. NU5104 is suppressed centrally. CA1031 is disabled because cleanup and background-operation boundaries intentionally handle arbitrary dependency failures.
+
 ## Unreleased — selective command pipeline
 
 Infrastructure.Commands adds `CommandPipelineOptions.Applies`, a predicate over the command type that selects the handlers `AddHandlersFromAssembly<TContext>` wraps in the transactional pipeline. The default wraps every command as before, so existing hosts are unchanged; a host that adopts receipts and idempotency command by command passes its own selection. No package version or dependency changed. Builds, packing and consumer checks remain unrun.

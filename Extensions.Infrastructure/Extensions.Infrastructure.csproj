@@ -2,7 +2,6 @@
   <PropertyGroup>
     <PackageId>Extensions.Infrastructure</PackageId>
     <PackageDescription>Infrastructure wiring for ASP.NET Core apps: auth, database, caching, observability, validation and more.</PackageDescription>
-    <NoWarn>$(NoWarn);NU5104</NoWarn>
   </PropertyGroup>
 
 	<ItemGroup>
