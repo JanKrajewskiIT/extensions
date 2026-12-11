@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased — selective command pipeline
+
+Infrastructure.Commands adds `CommandPipelineOptions.Applies`, a predicate over the command type that selects the handlers `AddHandlersFromAssembly<TContext>` wraps in the transactional pipeline. The default wraps every command as before, so existing hosts are unchanged; a host that adopts receipts and idempotency command by command passes its own selection. No package version or dependency changed. Builds, packing and consumer checks remain unrun.
+
 ## 1.16.0-beta.1 — Kafka client migration
 
 Extensions.Messaging now uses the Confluent.Kafka 4.4.0-beta.1 API for producer, consumer, admin, topology, health checks and diagnostics. Kafka delivery uses explicit per-record commits; retry, quarantine and continuity blocking remain in the existing flow. Extensions.Messaging and its Extensions.Jobs consumer are prerelease packages because they depend on the prerelease Kafka client. This preview package graph is not a stable release.

@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>Extensions.Messaging</PackageId>
-    <Version>1.16.0-beta.1</Version>
     <Description>Opt-in Kafka delivery, transactional outbox/inbox and host-owned quarantine.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

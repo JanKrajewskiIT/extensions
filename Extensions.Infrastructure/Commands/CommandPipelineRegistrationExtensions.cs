@@ -23,6 +23,7 @@ public static class CommandPipelineRegistrationExtensions
 		configure?.Invoke(options);
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaximumRequestBytes);
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaximumResponseBytes);
+		ArgumentNullException.ThrowIfNull(options.Applies);
 		CommandPipelineSettings settings = new(options.MaximumRequestBytes, options.MaximumResponseBytes);
 		var first = services.Count;
 		_ = services.AddHandlersFromAssembly(assembly);
@@ -36,7 +37,7 @@ public static class CommandPipelineRegistrationExtensions
 			}
 
 			var contract = descriptor.ServiceType.GetGenericTypeDefinition();
-			if (contract == typeof(ICommandHandler<>) || contract == typeof(ICommandHandler<,>))
+			if ((contract == typeof(ICommandHandler<>) || contract == typeof(ICommandHandler<,>)) && options.Applies(descriptor.ServiceType.GetGenericArguments()[0]))
 			{
 				services[index] = ServiceDescriptor.Scoped(descriptor.ServiceType,
 					CommandHandlerFactory.Create(typeof(TContext), descriptor.ServiceType, handlerType, settings));
